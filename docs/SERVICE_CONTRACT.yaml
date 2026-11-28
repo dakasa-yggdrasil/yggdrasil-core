@@ -159,7 +159,7 @@
   "source_inventory": {
     "evidence": "docs/service-contract/source/sources.json",
     "id": "complete_runtime_source_census",
-    "sha256": "9e75ffdf9c7471911c437be30c3ddc055d31b20f0f7e475e03639c88d1922e00"
+    "sha256": "fa3fdac6f4adbc0ae4c2bbddc88bef8392e017d024e901013437dae16ce4e13c"
   },
   "unresolved": []
 }
