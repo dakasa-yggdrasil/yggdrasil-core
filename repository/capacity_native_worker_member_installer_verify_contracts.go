@@ -173,7 +173,7 @@ func nativeMemberInstallerContractsLoad(d nativeMemberInstallerDescriptor) (nati
 			return nativeMemberInstallerContracts{}, errNativeMember
 		}
 	}
-	if c.backends.Schema != "native_placement_backends_v2" || c.backends.Mode != "singleton_local_k3s_v1" || c.backends.OriginalEncoding != nativeMemberInstallerPackMode || !nativeMemberInstallerPath(c.backends.InventoryFile) || !nativeMemberCustodySHA(c.backends.InventorySHA256) || len(c.backends.Items) != 1 {
+	if c.backends.Schema != "native_placement_backends_v2" || c.backends.Mode != "singleton_local_k3s_v1" || !nativeMemberInstallerEncodingValid(c.backends.OriginalEncoding) || !nativeMemberInstallerPath(c.backends.InventoryFile) || !nativeMemberCustodySHA(c.backends.InventorySHA256) || len(c.backends.Items) != 1 {
 		return nativeMemberInstallerContracts{}, errNativeMember
 	}
 	b := c.backends.Items[0]

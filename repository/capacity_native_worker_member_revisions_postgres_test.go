@@ -20,7 +20,7 @@ import (
 
 func nativeRevisionPGFixture(t *testing.T, lifetime time.Duration) (marketRepositoryFixture, nativeRevisionTestFixture, *NativeWorkerMemberVerifiedRevisionCatalog) {
 	t.Helper()
-	db := marketRepoFixture(t)
+	db, _, _, _ := nativeAttemptFixture(t)
 	f := nativeRevisionFixture(t)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	f.now = now

@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"unicode/utf8"
 )
 
 // PostgreSQL classifies every retained 122 row while the existing policy fence
@@ -163,11 +165,28 @@ func nativeMemberInstallationHistoryValid(h nativeMemberInstallationMemberHistor
 	return true
 }
 
-func nativeMemberInstallationHistory(ctx context.Context, tx *sql.Tx, policyID string) (nativeMemberInstallationMemberHistory, error) {
+// jsonb_build_object returns PostgreSQL's object order, not Go struct order.
+// Keep the closed field/type/null/duplicate/count grammar without treating
+// an ordinary DB jsonb result as a producer-canonical HTTP private envelope.
+func nativeMemberInstallationHistoryDecode(raw []byte) (nativeMemberInstallationMemberHistory, error) {
 	var h nativeMemberInstallationMemberHistory
-	var raw []byte
-	if tx.QueryRowContext(ctx, nativeMemberInstallationMemberHistorySQL, policyID).Scan(&raw) != nil || len(raw) > 4096 || nativeMemberInstallerOriginalJSON(raw, &h) != nil || !nativeMemberInstallationHistoryValid(h) || ctx.Err() != nil {
+	if len(raw) == 0 || len(raw) > 4096 || !utf8.Valid(raw) || !json.Valid(raw) || nativeMemberCustodyDecode(raw, &h) != nil || !nativeMemberInstallationHistoryValid(h) {
 		return h, errNativeMember
+	}
+	return h, nil
+}
+
+func nativeMemberInstallationHistory(ctx context.Context, tx *sql.Tx, policyID string) (nativeMemberInstallationMemberHistory, error) {
+	var raw []byte
+	if e := tx.QueryRowContext(ctx, nativeMemberInstallationMemberHistorySQL, policyID).Scan(&raw); e != nil {
+		return nativeMemberInstallationMemberHistory{}, nativeMemberInstallationFailure("member_history_query", e)
+	}
+	h, e := nativeMemberInstallationHistoryDecode(raw)
+	if e != nil {
+		return h, nativeMemberInstallationFailure("member_history_decode", nil)
+	}
+	if ctx.Err() != nil {
+		return h, nativeMemberInstallationFailure("member_history_context", nil)
 	}
 	return h, nil
 }

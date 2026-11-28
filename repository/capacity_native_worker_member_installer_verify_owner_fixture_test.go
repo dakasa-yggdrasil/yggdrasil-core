@@ -669,9 +669,10 @@ func (f *nativeMemberOwnerFiveFixture) buildEnrollment() {
 			p.FileCASOriginalIDs = append(p.FileCASOriginalIDs, file("-token-cas", f.inventory.Enrollment.Agents[0].TokenFile, f.inventory.Enrollment.Agents[0].OldTokenSHA256, f.inventory.Enrollment.Agents[0].ExpectedTokenSHA256, true))
 		}
 		op, exe, argv := "server_agent_restart", "/usr/bin/systemctl", []string{"/usr/bin/systemctl", "restart", "k3s.service"}
-		if step == "agent_migrate" {
+		switch step {
+		case "agent_migrate":
 			op, argv = "agent_restart", []string{"/usr/bin/systemctl", "restart", "k3s-agent.service"}
-		} else if step == "server_rotate" {
+		case "server_rotate":
 			op, exe, argv = "server_token_rotate", "/usr/local/bin/k3s", []string{"/usr/local/bin/k3s", "token", "rotate"}
 		}
 		at := time.Now().UTC()
@@ -868,7 +869,8 @@ func (f *nativeMemberOwnerFiveFixture) buildQuiescence() {
 		return nativeMemberOwnerFiveJSON(f.t, []any{map[string]any{"op": "test", "path": "/metadata/uid", "value": ca.ControllerUID}, map[string]any{"op": "test", "path": "/metadata/resourceVersion", "value": "31"}, map[string]any{"op": "replace", "path": "/spec/replicas", "value": replicas}})
 	}
 	for _, probe := range []struct{ suffix, method, path string }{{"0", "PATCH", depPath + "?dryRun=All"}, {"1", "PATCH", depPath + "?dryRun=All"}, {"scale", "PATCH", depPath + "/scale?dryRun=All"}, {"rs", "POST", "/apis/apps/v1/namespaces/" + ca.Controller.Namespace + "/replicasets?dryRun=All"}, {"pod", "POST", "/api/v1/namespaces/" + ca.Controller.Namespace + "/pods?dryRun=All"}} {
-		status, request, response := 403, patch(1), []byte{}
+		status, request := 403, patch(1)
+		var response []byte
 		if probe.suffix == "0" {
 			status, request, response = 200, patch(0), deployment("31", 0)
 		} else {
@@ -1071,6 +1073,78 @@ func (f *nativeMemberOwnerFiveFixture) verify() (*nativeMemberInstallerOriginalS
 	return set, nativeMemberInstallerVerifyOwnerWithRoots(set, f.contracts, f.inventory, f.context, f.descriptor, f.materials, f.host, nativeMemberRawSHA(f.leaves["credential-host"].raw), f.coverage, f.roots)
 }
 
+// This failure-only diagnostic calls the actual private interpreters on a new
+// owned copy of the same signed data. Its fixed labels never contain a raw
+// original, identity, token, certificate or hash. It cannot satisfy the test's
+// acceptance condition: the complete verifier above must still return nil.
+func (f *nativeMemberOwnerFiveFixture) failureStage() string {
+	set := f.originalSet()
+	defer set.close()
+	var envelope struct {
+		Index     json.RawMessage `json:"index"`
+		Signature string          `json:"signature"`
+	}
+	if nativeMemberOwnerDecode(set.values["owner-closure"].raw, &envelope) != nil {
+		return "closure-envelope"
+	}
+	type indexWire nativeMemberInstallerOwnerClosureIndex
+	var index indexWire
+	if nativeMemberOwnerDecode(envelope.Index, &index) != nil {
+		return "closure-index"
+	}
+	if len(index.Originals) < 5 || len(index.Originals) > 128 {
+		return "closure-original-count"
+	}
+	v := &nativeMemberOwnerVerifier{parent: set, raw: map[string][]byte{}, manifest: map[string]nativeMemberCustodyManifestItem{}, scope: index.Scope, contracts: f.contracts, inventory: f.inventory, descriptor: f.descriptor, materials: f.materials, host: f.host, hostSHA: nativeMemberRawSHA(f.leaves["credential-host"].raw), coverage: f.coverage, webPKI: f.roots, age: time.Duration(f.descriptor.MaxOriginalAgeSeconds) * time.Second}
+	for _, item := range index.Originals {
+		leaf := set.values["owner/"+item.ID]
+		if leaf == nil || leaf.kind != item.Kind || leaf.backend != item.BackendID || int64(len(leaf.raw)) != item.Bytes || nativeMemberRawSHA(leaf.raw) != item.SHA256 {
+			return "closure-original-manifest"
+		}
+		v.raw[item.ID], v.manifest[item.ID] = leaf.raw, item
+	}
+	if nativeMemberOwnerDecode(set.values["expected-credential-inventory"].raw, &v.expected) != nil {
+		return "expected-credential-inventory-framing"
+	}
+	if nativeMemberOwnerDecode(set.values["owner-refresh-profile"].raw, &v.profile) != nil {
+		return "owner-refresh-profile-framing"
+	}
+	if v.core("core-barrier", false, false) != nil {
+		return "core-current"
+	}
+	var credentials nativeMemberOwnerCredentialInventoryOriginal
+	if nativeMemberOwnerDecode(v.raw["credential-inventory"], &credentials) != nil || v.credentials(credentials) != nil {
+		return "credential-inventory"
+	}
+	if v.provider("provider-isolation", credentials, false) != nil {
+		return "provider-isolation"
+	}
+	for _, step := range []struct{ id, operation, consumer, host, key, label string }{
+		{"enrollment-historical-a", "server_prepare", "k3s-server", f.inventory.HostMachineIDSHA256, f.contracts.legacy.OwnerJournalPublicKey, "enrollment-A"},
+		{f.inventory.Enrollment.Agents[0].ProofRef, "agent_migrate", f.inventory.Enrollment.Agents[0].ID, f.inventory.Enrollment.Agents[0].HostMachineIDSHA256, f.inventory.Enrollment.Agents[0].ProofPublicKey, "enrollment-B"},
+		{"enrollment-historical-c", "server_rotate", "k3s-server", f.inventory.HostMachineIDSHA256, f.contracts.legacy.OwnerJournalPublicKey, "enrollment-C"},
+	} {
+		s, e := v.step(step.id, step.operation, step.consumer, step.host, step.key)
+		if e != nil {
+			return step.label
+		}
+		s.close()
+	}
+	if v.enrollment("enrollment-barrier") != nil {
+		return "enrollment-current"
+	}
+	if v.quiescence("legacy-quiescence") != nil {
+		return "quiescence"
+	}
+	if !v.exhausted() {
+		return "closure-exact-use"
+	}
+	if !v.observedAt.Equal(index.ObservedAt) || v.until.Before(index.ValidUntil) {
+		return "closure-clocks"
+	}
+	return "full-verifier-preflight"
+}
+
 func (f *nativeMemberOwnerFiveFixture) clone(t *testing.T) *nativeMemberOwnerFiveFixture {
 	x := *f
 	x.t = t
@@ -1104,7 +1178,7 @@ func TestNativeMemberInstallerOwnerFiveSignedFactsAndActualTLS(t *testing.T) {
 	set, e := f.verify()
 	defer set.close()
 	if e != nil {
-		t.Fatal("complete synthetic five-fact signed closure refused", e)
+		t.Fatal("complete synthetic five-fact signed closure refused", e, "diagnostic helper stage:", f.failureStage())
 	}
 	if !set.exhausted() || !set.observedAt.Equal(f.observed) || !set.until.Equal(f.until) {
 		t.Fatal("not every actual original/certificate clock was consumed exactly")
@@ -1124,7 +1198,7 @@ func TestNativeMemberInstallerOwnerFiveRefusesResignedSemanticFaults(t *testing.
 	baseline := newNativeMemberOwnerFiveFixture(t)
 	control, e := baseline.verify()
 	if e != nil {
-		t.Fatal("semantic adversaries have no accepted whole-five control", e)
+		t.Fatal("semantic adversaries have no accepted whole-five control", e, "diagnostic helper stage:", baseline.failureStage())
 	}
 	control.close()
 	for _, fault := range []string{"a-foreign-token-before", "c-unchanged-server-password", "b-before-config-path", "b-before-config-sha", "historical-empty-process-targets", "rbac-successor-query", "orphan-owner-leaf", "min-all-renewal", "maximum-completion-drift", "unsafe-old-member", "current-ca-prefix-pod"} {

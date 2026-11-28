@@ -282,7 +282,7 @@ func nativeMemberCustodyPreflight(raw []byte) (map[string][]byte, error) {
 			return errNativeMember
 		}
 		for _, c := range b64[1 : len(b64)-1] {
-			if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' {
 				return errNativeMember
 			}
 		}

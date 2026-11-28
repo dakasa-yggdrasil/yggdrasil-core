@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 type nativeMemberInstallerSemanticCut struct {
@@ -58,7 +59,7 @@ func nativeMemberInstallerVerifySemanticCut(ctx context.Context, response native
 	if ctx == nil || ctx.Err() != nil || len(contracts.backends.Items) != 1 {
 		return zero, errNativeMember
 	}
-	set, e := nativeMemberInstallerOriginals(response.custody, contracts.backends.OriginalEncoding, response.completedAt)
+	set, e := nativeMemberInstallerOriginalsContext(ctx, response.custody, contracts.backends.OriginalEncoding, response.completedAt)
 	if e != nil {
 		return zero, e
 	}
@@ -299,25 +300,15 @@ func nativeMemberInstallerReadSemanticPhase(reader nativeMemberInstallerSemantic
 	}
 	sort.Strings(ordered)
 	for _, ns := range ordered {
-		bodies := map[string][]byte{}
+		collections := map[string][]*unstructured.Unstructured{}
 		for _, kind := range []string{"deployments", "replicasets", "pods"} {
-			prefix := "/apis/apps/v1/namespaces/"
-			if kind == "pods" {
-				prefix = "/api/v1/namespaces/"
-			}
-			body, _, e := reader.get(nativeMemberInstallerWorkloadID(phase, ns, kind), prefix+ns+"/"+kind, out.host, out.hostSHA)
+			items, e := reader.workloadCollection(phase, ns, kind, out.host, out.hostSHA)
 			if e != nil {
-				for _, raw := range bodies {
-					clear(raw)
-				}
 				return zero, e
 			}
-			bodies[kind] = body
+			collections[kind] = items
 		}
-		lineage, until, e := nativeMemberInstallerWorkloadNamespace(ns, bodies["deployments"], bodies["replicasets"], bodies["pods"], catalogs, contracts, set.now)
-		for _, raw := range bodies {
-			clear(raw)
-		}
+		lineage, until, e := nativeMemberInstallerWorkloadNamespaceObjects(ns, collections["deployments"], collections["replicasets"], collections["pods"], catalogs, contracts, set.now)
 		if e != nil || !until.After(set.now) {
 			return zero, errNativeMember
 		}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -57,11 +58,6 @@ type nativeMemberInstallerOwnerClosureIndex struct {
 	ObservedAt             time.Time                         `json:"observed_at"`
 	ValidUntil             time.Time                         `json:"valid_until"`
 	Originals              []nativeMemberCustodyManifestItem `json:"originals"`
-}
-type nativeMemberInstallerOwnerClosure struct {
-	Index     nativeMemberInstallerOwnerClosureIndex `json:"index"`
-	Signature string                                 `json:"signature"`
-	Originals []nativeMemberCustodyOriginal          `json:"originals"`
 }
 
 // A Core action captures its actual authenticated command response and the
@@ -314,6 +310,38 @@ func NativeWorkerMemberInstallationAction(ctx context.Context, path, operation, 
 	return NativeWorkerMemberInstallationOriginal{state: &nativeMemberInstallationOriginalState{mu: &sync.RWMutex{}, closed: &atomic.Bool{}, raw: raw}}, nil
 }
 
+// Error text/formatting stay generic. Only same-package CI diagnostics may
+// inspect the Source-constant stage and validated SQLSTATE, never DB details,
+// statements, private configuration, raw original bodies or wrapped causes.
+type nativeMemberInstallationStageError struct {
+	stage    string
+	sqlState string
+}
+
+func (nativeMemberInstallationStageError) Error() string { return errNativeMember.Error() }
+func (nativeMemberInstallationStageError) Unwrap() error { return errNativeMember }
+func (nativeMemberInstallationStageError) Format(s fmt.State, _ rune) {
+	_, _ = io.WriteString(s, nativeMemberCurrentPrivate)
+}
+func (nativeMemberInstallationStageError) MarshalJSON() ([]byte, error) { return nil, errNativeMember }
+func nativeMemberInstallationFailure(stage string, cause error) error {
+	state := ""
+	var coded interface{ SQLState() string }
+	if errors.As(cause, &coded) {
+		value := coded.SQLState()
+		if len(value) == 5 {
+			valid := true
+			for _, c := range value {
+				valid = valid && (c >= '0' && c <= '9' || c >= 'A' && c <= 'Z')
+			}
+			if valid {
+				state = value
+			}
+		}
+	}
+	return &nativeMemberInstallationStageError{stage: stage, sqlState: state}
+}
+
 func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeMemberInstallationConfig, d nativeMemberInstallerDescriptor, operation string) (json.RawMessage, error) {
 	// New binding refs are loaded before any DB lock. They are protected local
 	// configuration, not a free workflow/HTTP replacement policy document.
@@ -385,18 +413,27 @@ func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeM
 			return nil, errNativeMember
 		}
 		privateSpec := json.RawMessage(newSpec)
-		if guardCapacityPolicyPublicationTx(ctx, tx, policy.Metadata.Namespace, policy.Metadata.Name, &privateSpec, false, policy.ID) != nil {
-			return nil, errNativeMember
+		if e := guardCapacityPolicyPublicationTx(ctx, tx, policy.Metadata.Namespace, policy.Metadata.Name, &privateSpec, false, policy.ID); e != nil {
+			return nil, nativeMemberInstallationFailure("repin_publication_guard", e)
 		}
 		var locked []byte
-		if tx.QueryRowContext(ctx, nativeMemberInstallationSnapshotSQL[0].SQL, cfg.PolicyID).Scan(&locked) != nil || !bytes.Equal(before, locked) {
-			return nil, errNativeMember
+		if e := tx.QueryRowContext(ctx, nativeMemberInstallationSnapshotSQL[0].SQL, cfg.PolicyID).Scan(&locked); e != nil {
+			return nil, nativeMemberInstallationFailure("repin_policy_recheck_query", e)
+		}
+		if !bytes.Equal(before, locked) {
+			return nil, nativeMemberInstallationFailure("repin_policy_recheck_changed", nil)
 		}
 		next := policy
 		next.Spec = privateSpec
 		newPolicy, e := parseCapacityPolicy(next)
-		if e != nil || capacity.ValidatePolicy(newPolicy) != nil || newPolicy.NativeWorkerLifecycleBinding == nil || newPolicy.NativeWorkerLifecycleBinding.Members == nil || !reflect.DeepEqual(*newPolicy.NativeWorkerLifecycleBinding.Members, member.Binding) {
-			return nil, errNativeMember
+		if e != nil {
+			return nil, nativeMemberInstallationFailure("repin_policy_parse", e)
+		}
+		if e := capacity.ValidatePolicy(newPolicy); e != nil {
+			return nil, nativeMemberInstallationFailure("repin_policy_validate", e)
+		}
+		if newPolicy.NativeWorkerLifecycleBinding == nil || newPolicy.NativeWorkerLifecycleBinding.Members == nil || !reflect.DeepEqual(*newPolicy.NativeWorkerLifecycleBinding.Members, member.Binding) {
+			return nil, nativeMemberInstallationFailure("repin_member_binding_exact", nil)
 		}
 		// Pin the NEW active document we intend to open only after five facts.
 		// The separate administrative admission gate remains false in this CAS.
@@ -405,18 +442,21 @@ func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeM
 		intendedActive := true
 		checksum, e := manifestengine.Checksum(model.ManifestDocument{APIVersion: policy.APIVersion, Kind: policy.Kind, Metadata: model.ManifestMetadataInput{Name: policy.Metadata.Name, Namespace: policy.Metadata.Namespace, Description: policy.Metadata.Description, Labels: policy.Metadata.Labels, Active: &intendedActive}, Spec: privateSpec})
 		if e != nil || !nativeMemberCustodySHA(checksum) {
-			return nil, errNativeMember
+			return nil, nativeMemberInstallationFailure("repin_intended_checksum", e)
 		}
 		result, e := tx.ExecContext(ctx, `UPDATE public.manifests SET spec=$3::jsonb,checksum=$4,active=false WHERE id=$1 AND kind='capacity_policy' AND checksum=$2 AND active=false`, policy.ID, policy.Checksum, []byte(privateSpec), checksum)
 		if e != nil {
-			return nil, errNativeMember
+			return nil, nativeMemberInstallationFailure("repin_cas_update", e)
 		}
 		if n, e := result.RowsAffected(); e != nil || n != 1 {
-			return nil, errNativeMember
+			return nil, nativeMemberInstallationFailure("repin_cas_count", e)
 		}
 	}
-	if ctx.Err() != nil || tx.Commit() != nil {
-		return nil, errNativeMember
+	if ctx.Err() != nil {
+		return nil, nativeMemberInstallationFailure("installation_context", ctx.Err())
+	}
+	if e := tx.Commit(); e != nil {
+		return nil, nativeMemberInstallationFailure("installation_commit", e)
 	}
 	return before, nil
 }

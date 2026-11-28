@@ -13,7 +13,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "parameterized_destination_families",
-      "sha256": "42c030bef68be6968581169e3e5c89aa5a1e3ff035382a8051cfb1e857327a68"
+      "sha256": "6d6287438ef69841d22017ce705ccfd7b53fb653160621b2b35382315b6f7d9d"
     }
   ],
   "consumes": [
@@ -25,7 +25,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "http_inbound_protocols_and_auth",
-      "sha256": "42c030bef68be6968581169e3e5c89aa5a1e3ff035382a8051cfb1e857327a68"
+      "sha256": "6d6287438ef69841d22017ce705ccfd7b53fb653160621b2b35382315b6f7d9d"
     },
     {
       "evidence": "go.mod",
@@ -123,12 +123,12 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_probe_resource_private_mtls_callbacks",
-      "sha256": "42c030bef68be6968581169e3e5c89aa5a1e3ff035382a8051cfb1e857327a68"
+      "sha256": "6d6287438ef69841d22017ce705ccfd7b53fb653160621b2b35382315b6f7d9d"
     },
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_member_private_mtls_and_stock_bind_callbacks",
-      "sha256": "42c030bef68be6968581169e3e5c89aa5a1e3ff035382a8051cfb1e857327a68"
+      "sha256": "6d6287438ef69841d22017ce705ccfd7b53fb653160621b2b35382315b6f7d9d"
     }
   ],
   "produces": [
@@ -159,7 +159,7 @@
   "source_inventory": {
     "evidence": "docs/service-contract/source/sources.json",
     "id": "complete_runtime_source_census",
-    "sha256": "b046217969ce2c3793e2d4af2b10e7482ed326509a3b7f2702bc0f08e4ed311c"
+    "sha256": "6831793d984f6e715bc534d3aade9ac64774b9a52cac1273942c90c6a8a6025a"
   },
   "unresolved": []
 }

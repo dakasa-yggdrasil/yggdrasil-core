@@ -28,6 +28,7 @@ type nativeMemberInstallerPGFlowRuntime struct {
 	readyOnce      sync.Once
 	sends          atomic.Int32
 	resolves       atomic.Int32
+	diagnostic     atomic.Int32 // CI-only fixed-stage diagnostic; never an authority.
 }
 
 func (r *nativeMemberInstallerPGFlowRuntime) ObserveAbort(context.Context, model.Manifest, model.CapacityNativeWorkerAttempt) (model.CapacityNativeWorkerAbortObservation, error) {
@@ -43,10 +44,12 @@ func (r *nativeMemberInstallerPGFlowRuntime) Facts(ctx context.Context, a model.
 	zero := capacity.NativeWorkerMemberFacts{}
 	b, pool := r.spec.NativeWorkerLifecycleBinding.Members, r.spec.NativeWorkerPoolBinding
 	reader := NativeWorkerMemberCaller{Role: NativeMemberReaderRole, Binding: b.Reader}
+	r.diagnostic.Store(1) // actual Store Read
 	read, e := r.store.Read(ctx, model.CapacityNativeWorkerMemberSelectors{BindingName: reader.Binding.Name, PermitID: c.PermitID}, reader)
 	if e != nil || read.ReadID == "" {
 		return zero, errNativeMember
 	}
+	r.diagnostic.Store(2) // actual original receiving
 	completed := time.Now().UTC()
 	configz := []byte(`{"kubeletconfig":{"enableServer":true,"enableDebuggingHandlers":true,"port":10250,"authorization":{"mode":"Webhook"},"authentication":{"x509":{"clientCAFile":"/ci/fixture/ca.crt"},"anonymous":{"enabled":false}},"staticPodPath":"","staticPodURL":""}}`)
 	if e = r.store.ReceiveRead(ctx, model.CapacityNativeWorkerMemberReadOriginal{Schema: model.CapacityNativeWorkerMemberReadOriginalSchema, BindingName: reader.Binding.Name, PermitID: c.PermitID, ReadID: read.ReadID, Kind: "kubelet_configz", HTTPStatus: 200, OriginalReturn: configz, CaptureComplete: true, TransportCompleted: true, CompletedAt: completed}, reader); e != nil {
@@ -64,6 +67,7 @@ func (r *nativeMemberInstallerPGFlowRuntime) Facts(ctx context.Context, a model.
 	inventory := model.CapacityNativeWorkerAbortInventoryObservation{Schema: "native_worker_abort_inventory_v1", SourceCommit: b.Reader.SourceCommit, BindingScopeSHA256: b.Reader.ScopeSHA256, Adapter: b.Reader.Adapter, BindingName: b.Reader.Name, Requested: model.CapacityNativeWorkerAbortInventoryRequest{BindingName: b.Reader.Name, ProviderID: a.Physical.ProviderID, CreationProofSHA256: a.BirthSHA256, NodeName: c.Node.Name}, ObservedAt: now, Phase: phase, BeforePhaseEvidence: phase.EvidenceSHA256, TargetActivePods: 1, Complete: true, PodsComplete: true, PodsAllNamespaces: true, PodCollectionVersion: "ci-all-target-pods-rv", TargetPodEvidenceSHA256: strings.Repeat("2", 64), EvidenceSHA256: strings.Repeat("3", 64)}
 	observation := model.CapacityNativeWorkerMemberObservation{Schema: model.CapacityNativeWorkerMemberObservationSchema, BindingName: b.Reader.Name, PermitID: c.PermitID, SourceCommit: b.Reader.SourceCommit, ScopeSHA256: b.Reader.ScopeSHA256, Adapter: b.Reader.Adapter, ContextSHA256: capacity.NativeWorkerMemberContextSHA(c), ReadID: read.ReadID, ObservedAt: now, Inventory: inventory, Pods: []model.CapacityNativeWorkerMemberPodFact{pod}, ControllerReadsComplete: true, PDBReadsComplete: true, StorageReadsComplete: true, Complete: true, Configuration: &model.CapacityNativeWorkerKubeConfigurationObservation{Schema: model.CapacityNativeWorkerKubeConfigurationSchema, NodeName: c.Node.Name, NodeUID: a.NodeUID, NodeResourceVersion: "ci-node-rv", KubeletVersion: r.authority.KubeletVersion, EndpointIPv4: a.OverlayIPv4, ServerLeafSHA256: strings.Repeat("4", 64), ObservedAt: completed, HTTPStatus: 200, ConfigurationPresent: true, ReadComplete: true, PrivateOriginalRef: read.ReadID}}
 	observation.PodRosterSHA256 = capacity.NativeWorkerMemberPodRosterSHA(observation.Pods)
+	r.diagnostic.Store(3) // original SDK fence context
 	_, fence, e := r.AllocatorFence(ctx, a)
 	if e != nil {
 		return zero, e
@@ -85,6 +89,7 @@ func (r *nativeMemberInstallerPGFlowRuntime) Facts(ctx context.Context, a model.
 			return zero, ctx.Err()
 		}
 	}
+	r.diagnostic.Store(4) // complete fixture facts returned
 	return out, nil
 }
 
@@ -93,6 +98,16 @@ type nativeMemberInstallerPGFlow struct {
 	runtime *nativeMemberInstallerPGFlowRuntime
 	catalog nativeRevisionTestFixture
 	seed    model.CapacityNativeWorkerMemberContext
+}
+
+// Preserve the actual CurrentAuthority call; only a fixed stage survives failure.
+func (r *nativeMemberInstallerPGFlowRuntime) CurrentAuthority(ctx context.Context, c model.CapacityNativeWorkerAllocatorFenceContext, sha string) (NativeWorkerMemberVerifiedFence, error) {
+	r.diagnostic.Store(5)
+	out, err := r.nativeMemberReceivingRuntime.CurrentAuthority(ctx, c, sha)
+	if err == nil {
+		r.diagnostic.Store(6)
+	}
+	return out, err
 }
 
 func nativeMemberInstallerPGFlowFixture(t *testing.T) nativeMemberInstallerPGFlow {
@@ -174,7 +189,7 @@ func TestNativeMemberInstallerPostgresIssueRedeemUsesSameRevisionSealAndFinalHea
 			defer cancel()
 			issued, e := f.base.store.Issue(ctx, uuid.MustParse(f.seed.PermitID))
 			if e != nil {
-				t.Fatal("Store Issue did not traverse revision cut and real configz custody", e)
+				t.Fatalf("Store Issue did not traverse revision cut and real configz custody: stage=%d resolves=%d error=%v", f.runtime.diagnostic.Load(), f.runtime.resolves.Load(), e)
 			}
 			expected := f.catalog.signed.Catalog.Revisions[0]
 			if issued.PermitID == f.seed.PermitID || issued.WorkloadRevision == nil || issued.WorkloadRevision.RevisionSHA256 != expected.RevisionSHA256 || issued.WorkloadRevision.SnapshotSHA256 != nativeMemberRevisionSHA(f.catalog.signed.Catalog) || issued.NotAfter.After(f.seed.NotAfter) {

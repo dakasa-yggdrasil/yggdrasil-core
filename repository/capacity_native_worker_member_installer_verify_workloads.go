@@ -26,9 +26,53 @@ func nativeMemberInstallerCompleteList(raw []byte, api, kind, namespace string) 
 	if nativeMemberInstallerAPIJSON(raw, &list, false) != nil || list.APIVersion != api || list.Kind != kind+"List" || list.Metadata.ResourceVersion == "" || list.Metadata.Continue != "" || list.Metadata.RemainingItemCount != nil && *list.Metadata.RemainingItemCount != 0 || list.Items == nil {
 		return nil, errNativeMember
 	}
-	out := make([]*unstructured.Unstructured, 0, len(list.Items))
+	return nativeMemberInstallerListObjects(list.Items, api, kind, namespace)
+}
+
+// A page is interpreted only under its concrete parent GVK. The continuation
+// chain is checked separately; this never creates a replacement raw List.
+func nativeMemberInstallerListPage(raw []byte, api, kind, namespace string) ([]*unstructured.Unstructured, metav1.ListMeta, error) {
+	zero := metav1.ListMeta{}
+	var list map[string]json.RawMessage
+	var actualAPI, actualKind string
+	var metadata map[string]any
+	var values []json.RawMessage
+	if nativeMemberInstallerAPIJSON(raw, &list, false) != nil || list == nil || json.Unmarshal(list["apiVersion"], &actualAPI) != nil || actualAPI != api || json.Unmarshal(list["kind"], &actualKind) != nil || actualKind != kind+"List" || nativeMemberInstallerAPIJSON(list["metadata"], &metadata, false) != nil || metadata == nil || json.Unmarshal(list["items"], &values) != nil || values == nil || len(values) > nativeMemberInstallerListPageLimit {
+		return nil, zero, errNativeMember
+	}
+	rv, valid := metadata["resourceVersion"].(string)
+	if !valid || rv == "" {
+		return nil, zero, errNativeMember
+	}
+	meta := metav1.ListMeta{ResourceVersion: rv}
+	if value, present := metadata["continue"]; present {
+		meta.Continue, valid = value.(string)
+		if !valid {
+			return nil, zero, errNativeMember
+		}
+	}
+	if value, present := metadata["remainingItemCount"]; present {
+		n, valid := value.(json.Number)
+		if !valid {
+			return nil, zero, errNativeMember
+		}
+		count, e := n.Int64()
+		if e != nil || count < 0 {
+			return nil, zero, errNativeMember
+		}
+		meta.RemainingItemCount = &count
+	}
+	items, e := nativeMemberInstallerListObjects(values, api, kind, namespace)
+	if e != nil {
+		return nil, zero, e
+	}
+	return items, meta, nil
+}
+
+func nativeMemberInstallerListObjects(items []json.RawMessage, api, kind, namespace string) ([]*unstructured.Unstructured, error) {
+	out := make([]*unstructured.Unstructured, 0, len(items))
 	seen := map[string]bool{}
-	for _, item := range list.Items {
+	for _, item := range items {
 		var value map[string]any
 		if nativeMemberInstallerAPIJSON(item, &value, false) != nil || value == nil {
 			return nil, errNativeMember
@@ -145,6 +189,13 @@ func nativeMemberInstallerWorkloadNamespace(namespace string, deploymentRaw, rep
 	pods, e := nativeMemberInstallerCompleteList(podRaw, "v1", "Pod", namespace)
 	if e != nil {
 		return zero()
+	}
+	return nativeMemberInstallerWorkloadNamespaceObjects(namespace, deployments, replicaSets, pods, catalogs, c, now)
+}
+
+func nativeMemberInstallerWorkloadNamespaceObjects(namespace string, deployments, replicaSets, pods []*unstructured.Unstructured, catalogs map[string]*NativeWorkerMemberVerifiedRevisionCatalog, c nativeMemberInstallerContracts, now time.Time) (map[string][]model.CapacityNativeWorkerMemberController, time.Time, error) {
+	zero := func() (map[string][]model.CapacityNativeWorkerMemberController, time.Time, error) {
+		return nil, time.Time{}, errNativeMember
 	}
 	byDP, byRS := map[string]*unstructured.Unstructured{}, map[string]*unstructured.Unstructured{}
 	for _, dp := range deployments {

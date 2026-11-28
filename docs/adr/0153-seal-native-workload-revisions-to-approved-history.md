@@ -94,6 +94,25 @@ Guard collection labels encode all 256 scope bits as 52 lowercase unpadded
 base32 characters, within Kubernetes' label-value limit. The descriptor,
 protected parameters and denial markers retain the full hexadecimal digest.
 
+The closed backend v2 shape selects either the original eight-MiB decoded v1
+encoding or opt-in `native_original_packs_zlib_v2`. V2 workload collections use
+fixed three-item pages, at most 128 pages per collection, one nonempty MVCC
+resource version and canonical continuation queries derived only from the
+preceding retained HTTP original. The next request must start after that
+predecessor completes. No filtered roster, 410 restart, missing/extra page or
+synthetic raw List establishes coverage; the unchanged matcher receives owned
+Go objects, including terminal, deleting and unrelated objects.
+
+Authenticate all physical custody before decoding a zlib carrier. The physical
+bounds stay at 128 originals, 256 KiB each, eight MiB total and twelve MiB reply.
+V2 decoded bounds are one MiB per complete inner binary grammar and sixteen
+MiB total including direct raw originals; 512 logical leaves and the existing
+item bound remain. Require one RFC1950 stream, exact lengths/checksum/EOF,
+no dictionary, nesting, trailing streams, duplicate/reserved IDs or ambiguous
+order. Preserve all original bytes, hashes and minALL clocks. Oversize or late
+complete cuts remain HOLD; finite page and logical bounds are not unlimited
+fleet or production load qualification.
+
 ## Consequences
 
 Normal signed catalog head advances do not change SDK scope. Changing the key,

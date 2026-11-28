@@ -134,6 +134,23 @@ response additionally carries its exact protected approval-binding digest and
 original/current signed workload approval; old input bytes remain compatible.
 Final grants lock the same accepted catalog heads before the database clock.
 
+The protected backend contract may opt into `native_original_packs_zlib_v2`.
+Only that mode uses fixed workload LIST pages of three items, at most 128 pages
+per namespace/kind/bracket. Exact predecessor cursors, canonical queries and a
+single opaque collection resourceVersion close each complete roster; terminal,
+deleting and DaemonSet Pods remain present. Typed Go views never replace or
+reencode the retained HTTP originals. Each page request starts after its
+predecessor completes. No selector, restart or partial roster supplies coverage.
+
+After the existing custody signature and physical hashes pass, the v2 decoder
+accepts one bounded dictionary-free zlib stream containing exact original bytes.
+The decoded binary grammar is limited to 1 MiB per pack and 16 MiB total including
+direct leaves; each original remains 256 KiB and the logical set remains 512.
+Physical custody stays 128 originals, 256 KiB each, 8 MiB total and 12 MiB per reply.
+The v1 codec and its 8 MiB decoded bound remain unchanged. Missing pages, stale
+clocks, extra originals and compressed overflow hold; compression alone proves
+neither an operational cut fits nor that installation or authority exists.
+
 The shipped Cobra command `native-placement installation close|read|repin
 --config <protected-file>` is a local administrator surface, with pinned command
 identity and configuration digest in the protected environment. It initializes

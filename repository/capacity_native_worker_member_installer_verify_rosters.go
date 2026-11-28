@@ -29,7 +29,11 @@ func nativeMemberInstallerSingletonAPIRoster(endpointRaw, nodeRaw []byte, invent
 	if e != nil || e2 != nil || u.GetAPIVersion() != "v1" || u.GetKind() != "Endpoints" || u.GetName() != "kubernetes" || u.GetNamespace() != "default" || !nativeMemberRevisionUUID(string(u.GetUID())) || u.GetResourceVersion() == "" || u.GetDeletionTimestamp() != nil {
 		return errNativeMember
 	}
-	var endpoint corev1.Endpoints
+	// Decode the exact v1 Endpoints wire without depending on its deprecated
+	// top-level Go type. EndpointSlice is a different API and custody target.
+	var endpoint struct {
+		Subsets []corev1.EndpointSubset `json:"subsets"`
+	}
 	if runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, &endpoint) != nil || len(endpoint.Subsets) != 1 {
 		return errNativeMember
 	}

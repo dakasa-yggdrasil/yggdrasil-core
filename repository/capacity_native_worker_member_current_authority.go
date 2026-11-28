@@ -303,10 +303,7 @@ func nativeMemberVerifiedFrame(f NativeWorkerMemberVerifiedFence, c model.Capaci
 			return false
 		}
 	}
-	if !nativeMemberCurrentRevisionFrame(owner, s, now) {
-		return false
-	}
-	return true
+	return nativeMemberCurrentRevisionFrame(owner, s, now)
 }
 
 func nativeMemberWorkloadSnapshotSHA(a capacity.NativeWorkerMemberAuthority) string {

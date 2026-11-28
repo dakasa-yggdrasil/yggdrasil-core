@@ -2873,7 +2873,7 @@ func nativeMemberOwnerQuiescenceName(scope nativeMemberInstallerOwnerScope) stri
 	return "native-placement-ca-stop-" + nativeMemberOwnerScopeSHA(scope)[:20]
 }
 func nativeMemberOwnerExpectedQuiescence(scope nativeMemberInstallerOwnerScope, ca nativeMemberInstallerLegacyItem, cfg nativeMemberOwnerQuiescenceConfig) ([]byte, []byte, error) {
-	if !(ca.Role == "ca_compute_mutator") || len(cfg.PodSelector) < 1 || cfg.ReplicaSetUIDs == nil {
+	if ca.Role != "ca_compute_mutator" || len(cfg.PodSelector) < 1 || cfg.ReplicaSetUIDs == nil {
 		return nil, nil, errNativeMember
 	}
 	quote := func(s string) string { b, _ := json.Marshal(s); return string(b) }
@@ -2893,9 +2893,13 @@ func nativeMemberOwnerExpectedQuiescence(scope nativeMemberInstallerOwnerScope, 
 	// CREATE objects have no UID. Guard optional fields before every access.
 	rs = "(has(object.metadata.uid) && " + rs + ") || (" + owner + ")"
 	pod := "(has(object.metadata.labels) && " + strings.Join(selector, " && ") + ") || (has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.uid in " + string(ids) + ")) || dyn(object).spec.containers.exists(c, c.image == " + quote(ca.Image) + ")"
-	dep := "request.resource.group == 'apps' && request.resource.resource == 'deployments' && request.name == " + quote(ca.Controller.Name) + " && (request.operation == 'CREATE' || (request.operation == 'UPDATE' && (!has(dyn(object).spec.replicas) || dyn(object).spec.replicas != 0)))"
-	rulesRS := "request.resource.group == 'apps' && request.resource.resource == 'replicasets' && request.operation in ['CREATE','UPDATE'] && (" + rs + ") && (request.operation == 'CREATE' || !has(dyn(object).spec.replicas) || dyn(object).spec.replicas != 0)"
-	rulesPod := "request.resource.group == '' && request.resource.resource == 'pods' && request.operation == 'CREATE' && (" + pod + ")"
+	// autoscaling/v1 ScaleSpec.Replicas has default=0 and omitempty. Only
+	// the /scale wire therefore represents requested zero by field absence;
+	// a full Deployment/ReplicaSet without replicas still fails closed.
+	nonzero := "(!has(dyn(object).spec.replicas) ? request.subResource != \"scale\" : dyn(object).spec.replicas != 0)"
+	dep := "request.resource.group == \"apps\" && request.resource.resource == \"deployments\" && request.name == " + quote(ca.Controller.Name) + " && (request.operation == \"CREATE\" || (request.operation == \"UPDATE\" && " + nonzero + "))"
+	rulesRS := "request.resource.group == \"apps\" && request.resource.resource == \"replicasets\" && request.operation in [\"CREATE\",\"UPDATE\"] && (" + rs + ") && (request.operation == \"CREATE\" || " + nonzero + ")"
+	rulesPod := "request.resource.group == \"\" && request.resource.resource == \"pods\" && request.operation == \"CREATE\" && (" + pod + ")"
 	expression := "!(request.namespace == " + quote(ca.Controller.Namespace) + " && ((" + dep + ") || (" + rulesRS + ") || (" + rulesPod + ")))"
 	// Compile the API's defaults explicitly so original POST201/GET specs are
 	// compared as returned, without rewriting the captured response bytes.

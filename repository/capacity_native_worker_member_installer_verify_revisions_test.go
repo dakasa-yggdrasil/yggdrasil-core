@@ -132,7 +132,7 @@ func TestNativeMemberInstallerRevisionUsedApprovalCapsFactsWithoutRenewal(t *tes
 func TestNativeMemberInstallerRevisionLegacySealBytesRemainExact(t *testing.T) {
 	// Independently name every original field and order. An absent optional
 	// revision field must not change historical plaintext/AEAD inputs.
-	v := nativeMemberAuthoritySealPayload{Schema: nativeMemberAuthoritySealSchema, Lane: "redeem", ValidUntil: time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)}
+	v := nativeMemberAuthoritySealPayload{Schema: nativeMemberAuthoritySealSchema, Lane: "redeem", Projection: json.RawMessage(`{}`), ValidUntil: time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)}
 	type privatePayload nativeMemberAuthoritySealPayload
 	actual, e := json.Marshal(privatePayload(v))
 	if e != nil {

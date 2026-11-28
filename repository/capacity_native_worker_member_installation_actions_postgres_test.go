@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -20,6 +22,70 @@ import (
 // Actual PostgreSQL counts all 122 history, including a retained multi-MiB
 // event. It deliberately provides no production installer or external fact.
 func TestNativeMemberInstallationPostgresCountsCompleteMemberHistoryWithoutRawCuts(t *testing.T) {
+	// A DB jsonb object is closed data, but its keys are not in Go's typed
+	// marshal order. These vectors do not execute SQL or qualify live facts.
+	zero := map[string]int64{"total_rows": 0, "current_rows": 0, "historical_rows": 0, "unsafe_current_rows": 0, "unsafe_historical_rows": 0, "malformed_rows": 0}
+	body, e := json.Marshal(map[string]any{"schema": "native_placement_core_member_history_v1", "plans": zero, "permits": zero, "reads": zero, "events": zero})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e := nativeMemberInstallationHistoryDecode(body); e != nil {
+		t.Fatal("closed DB object order refused", e)
+	}
+	for _, fault := range []string{"duplicate", "alias", "unknown", "null-lane", "missing-lane", "fraction", "negative", "inconsistent-count", "invalid-utf8", "oversize"} {
+		t.Run("db-json-"+fault, func(t *testing.T) {
+			raw := bytes.Clone(body)
+			switch fault {
+			case "duplicate":
+				raw = append([]byte(`{"schema":"native_placement_core_member_history_v1",`), raw[1:]...)
+			case "alias":
+				raw = bytes.Replace(raw, []byte(`"plans"`), []byte(`"Plans"`), 1)
+			case "unknown":
+				raw = append([]byte(`{"extra":0,`), raw[1:]...)
+			case "null-lane":
+				var fields map[string]json.RawMessage
+				if json.Unmarshal(raw, &fields) != nil {
+					t.Fatal("fixture")
+				}
+				fields["plans"] = json.RawMessage(`null`)
+				raw, _ = json.Marshal(fields)
+			case "missing-lane":
+				var fields map[string]json.RawMessage
+				if json.Unmarshal(raw, &fields) != nil {
+					t.Fatal("fixture")
+				}
+				delete(fields, "plans")
+				raw, _ = json.Marshal(fields)
+			case "fraction":
+				raw = bytes.Replace(raw, []byte(`"total_rows":0`), []byte(`"total_rows":0.5`), 1)
+			case "negative":
+				raw = bytes.Replace(raw, []byte(`"total_rows":0`), []byte(`"total_rows":-1`), 1)
+			case "inconsistent-count":
+				raw = bytes.Replace(raw, []byte(`"current_rows":0`), []byte(`"current_rows":1`), 1)
+			case "invalid-utf8":
+				raw = bytes.Replace(raw, []byte("native_placement_core_member_history_v1"), []byte{0xff}, 1)
+			case "oversize":
+				raw = append(raw, bytes.Repeat([]byte{' '}, 4097)...)
+			}
+			if _, e := nativeMemberInstallationHistoryDecode(raw); e == nil {
+				t.Fatal("invalid DB count framing accepted")
+			}
+		})
+	}
+
+	privateCause := "PRIVATE-DB-DETAIL-NEVER-LOGGED"
+	failure := nativeMemberInstallationFailure("ci-constant-stage", errors.New(privateCause))
+	if !errors.Is(failure, errNativeMember) || failure.Error() != errNativeMember.Error() {
+		t.Fatal("private diagnostic changed caller sentinel/text")
+	}
+	for _, verb := range []string{"%d", "%+d", "%f", "%v", "%#v", "%s", "%q", "%x"} {
+		if strings.Contains(fmt.Sprintf(verb, failure), privateCause) {
+			t.Fatal("wrapped private DB detail leaked")
+		}
+	}
+	if encoded, _ := json.Marshal(failure); bytes.Contains(encoded, []byte(privateCause)) {
+		t.Fatal("private DB detail escaped ordinary JSON")
+	}
 	f := nativeMemberInstallerPGFlowFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -40,6 +106,10 @@ func TestNativeMemberInstallationPostgresCountsCompleteMemberHistoryWithoutRawCu
 		}
 		h, e := nativeMemberInstallationHistory(ctx, tx, policyID)
 		if e != nil {
+			var stage *nativeMemberInstallationStageError
+			if errors.As(e, &stage) {
+				t.Fatalf("native aggregate stage=%s sqlstate=%s", stage.stage, stage.sqlState)
+			}
 			t.Fatal("native aggregate", e)
 		}
 		raw, e := json.Marshal(h)
@@ -179,6 +249,10 @@ func TestNativeMemberInstallationPostgresRepinIntendedActiveChecksumKeepsClosedG
 	select {
 	case e = <-returned:
 		if e != nil {
+			var stage *nativeMemberInstallationStageError
+			if errors.As(e, &stage) {
+				t.Fatalf("normal guarded REPIN stage=%s sqlstate=%s", stage.stage, stage.sqlState)
+			}
 			t.Fatal("normal guarded REPIN", e)
 		}
 	case <-ctx.Done():

@@ -1,9 +1,10 @@
 package repository
 
 import (
+	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -23,6 +24,8 @@ type nativeMemberInstallerOriginalSet struct {
 	projection             nativeMemberCustodyProjection
 	now, observedAt, until time.Time
 	closed                 *atomic.Bool
+	ctx                    context.Context
+	encoding               string
 }
 
 func (nativeMemberInstallerOriginalValue) Format(s fmt.State, _ rune) {
@@ -35,7 +38,11 @@ func (nativeMemberInstallerOriginalSet) Format(s fmt.State, _ rune) {
 func (nativeMemberInstallerOriginalSet) MarshalJSON() ([]byte, error) { return nil, errNativeMember }
 
 func nativeMemberInstallerOriginals(v nativeMemberVerifiedCustody, encoding string, now time.Time) (*nativeMemberInstallerOriginalSet, error) {
-	if v.state == nil || v.state.mu == nil || encoding != nativeMemberInstallerPackMode || !nativeMemberRevisionUTC(now) {
+	return nativeMemberInstallerOriginalsContext(context.Background(), v, encoding, now)
+}
+
+func nativeMemberInstallerOriginalsContext(ctx context.Context, v nativeMemberVerifiedCustody, encoding string, now time.Time) (*nativeMemberInstallerOriginalSet, error) {
+	if ctx == nil || ctx.Err() != nil || v.state == nil || v.state.mu == nil || !nativeMemberInstallerEncodingValid(encoding) || !nativeMemberRevisionUTC(now) {
 		return nil, errNativeMember
 	}
 	v.state.mu.RLock()
@@ -44,7 +51,7 @@ func nativeMemberInstallerOriginals(v nativeMemberVerifiedCustody, encoding stri
 	if v.state.closed || !r.Index.ValidUntil.After(now) || len(r.Index.Originals) != len(r.Originals) || len(r.Originals) < 1 || len(r.Originals) > nativeMemberCustodyMaxOriginals {
 		return nil, errNativeMember
 	}
-	out := &nativeMemberInstallerOriginalSet{values: map[string]*nativeMemberInstallerOriginalValue{}, index: r.Index, projection: r.Projection, now: now, until: r.Index.ValidUntil, closed: &atomic.Bool{}}
+	out := &nativeMemberInstallerOriginalSet{values: map[string]*nativeMemberInstallerOriginalValue{}, index: r.Index, projection: r.Projection, now: now, until: r.Index.ValidUntil, closed: &atomic.Bool{}, ctx: ctx, encoding: encoding}
 	out.index.Originals = append([]nativeMemberCustodyManifestItem(nil), r.Index.Originals...)
 	out.projection.Objects = append(out.projection.Objects[:0:0], r.Projection.Objects...)
 	out.projection.Enforcement = append(out.projection.Enforcement[:0:0], r.Projection.Enforcement...)
@@ -60,17 +67,22 @@ func nativeMemberInstallerOriginals(v nativeMemberVerifiedCustody, encoding stri
 	}()
 	logicalBytes, packCount := 0, 0
 	add := func(item nativeMemberCustodyManifestItem, raw []byte) error {
-		if len(out.values) >= nativeMemberInstallerMaxLogicalLeaves || out.values[item.ID] != nil || strings.HasPrefix(item.ID, "packed/") || item.Kind == nativeMemberInstallerPackKind || !nativeMemberCustodyASCII(item.ID) || !nativeMemberCustodyASCII(item.Kind) || !nativeMemberCustodyASCII(item.BackendID) || len(raw) == 0 || int64(len(raw)) != item.Bytes || nativeMemberRawSHA(raw) != item.SHA256 {
+		if ctx.Err() != nil || len(out.values) >= nativeMemberInstallerMaxLogicalLeaves || out.values[item.ID] != nil || nativeMemberInstallerReservedPack(item.ID, item.Kind) || !nativeMemberCustodyASCII(item.ID) || !nativeMemberCustodyASCII(item.Kind) || !nativeMemberCustodyASCII(item.BackendID) || len(raw) == 0 || len(raw) > nativeMemberCustodyMaxOriginalBytes || int64(len(raw)) != item.Bytes || nativeMemberRawSHA(raw) != item.SHA256 {
 			return errNativeMember
 		}
-		logicalBytes += len(raw)
-		if logicalBytes > nativeMemberCustodyMaxTotalBytes {
-			return errNativeMember
+		if encoding == nativeMemberInstallerPackMode {
+			logicalBytes += len(raw)
+			if logicalBytes > nativeMemberCustodyMaxTotalBytes {
+				return errNativeMember
+			}
 		}
 		out.values[item.ID] = &nativeMemberInstallerOriginalValue{kind: item.Kind, backend: item.BackendID, raw: raw}
 		return nil
 	}
 	for i, item := range r.Index.Originals {
+		if ctx.Err() != nil {
+			return nil, errNativeMember
+		}
 		original := r.Originals[i]
 		if original.ID != item.ID || out.values[item.ID] != nil {
 			return nil, errNativeMember
@@ -80,19 +92,52 @@ func nativeMemberInstallerOriginals(v nativeMemberVerifiedCustody, encoding stri
 			clear(raw)
 			return nil, errNativeMember
 		}
-		if item.Kind != nativeMemberInstallerPackKind {
+		isPack := item.Kind == nativeMemberInstallerPackKind || item.Kind == nativeMemberInstallerZlibPackKind
+		if !isPack {
+			if encoding == nativeMemberInstallerZlibPackMode {
+				logicalBytes += len(raw)
+				if logicalBytes > nativeMemberInstallerDecodedTotal {
+					clear(raw)
+					return nil, errNativeMember
+				}
+			}
 			if add(item, raw) != nil {
 				clear(raw)
 				return nil, errNativeMember
 			}
 			continue
 		}
-		if item.ID != fmt.Sprintf("packed/%03d", packCount) || item.BackendID != "installer-local" {
+		prefix, kind := "packed/", nativeMemberInstallerPackKind
+		if encoding == nativeMemberInstallerZlibPackMode {
+			prefix, kind = "packed2/", nativeMemberInstallerZlibPackKind
+		}
+		if item.Kind != kind || item.ID != fmt.Sprintf("%s%03d", prefix, packCount) || item.BackendID != "installer-local" {
 			clear(raw)
 			return nil, errNativeMember
 		}
 		packCount++
-		leaves, e := nativeMemberInstallerDecodePack(raw)
+		var leaves []nativeMemberInstallerOriginalLeaf
+		if encoding == nativeMemberInstallerZlibPackMode {
+			header := len(nativeMemberInstallerZlibPackMagic) + 8
+			if len(raw) < header {
+				clear(raw)
+				return nil, errNativeMember
+			}
+			// Include the complete decoded binary grammar, not just leaf bodies.
+			decodedBytes := uint64(binary.BigEndian.Uint32(raw[header-8 : header-4]))
+			if decodedBytes > nativeMemberInstallerDecodedPack {
+				clear(raw)
+				return nil, errNativeMember
+			}
+			logicalBytes += int(decodedBytes)
+			if logicalBytes > nativeMemberInstallerDecodedTotal {
+				clear(raw)
+				return nil, errNativeMember
+			}
+			leaves, e = nativeMemberInstallerDecodeZlibPack(ctx, raw)
+		} else {
+			leaves, e = nativeMemberInstallerDecodePack(raw)
+		}
 		clear(raw)
 		if e != nil {
 			return nil, e
@@ -105,6 +150,9 @@ func nativeMemberInstallerOriginals(v nativeMemberVerifiedCustody, encoding stri
 				return nil, errNativeMember
 			}
 		}
+	}
+	if ctx.Err() != nil {
+		return nil, errNativeMember
 	}
 	ok = true
 	return out, nil
@@ -119,6 +167,8 @@ func (s *nativeMemberInstallerOriginalSet) close() {
 		s.values = nil
 		s.index = nativeMemberCustodyIndex{}
 		s.projection = nativeMemberCustodyProjection{}
+		s.ctx = nil
+		s.encoding = ""
 	}
 }
 
