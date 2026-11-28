@@ -62,6 +62,7 @@ func (r *nativeMemberInstallerPGFlowRuntime) Facts(ctx context.Context, a model.
 	phase.ObservedAt, phase.CandidateSelected, phase.RequestedProviderID, phase.RequestedCreationProofSHA256 = now, true, a.Physical.ProviderID, a.BirthSHA256
 	phase.Candidates = []model.CapacityNativeWorkerPhaseCandidate{{NodeName: c.Node.Name, NodeUID: a.NodeUID, NodeResourceVersion: "ci-node-rv", ProviderID: a.Physical.ProviderID, PoolUIDLabel: pool.PoolUID, Ready: true, Unschedulable: true, Heartbeat: model.CapacityNativeWorkerPhaseHeartbeat{Present: true, Fresh: true, UID: uuid.NewString(), ResourceVersion: "ci-heartbeat-rv", ObservedAt: now}, AllocatableKnown: true, AllocatableMilliCPU: pool.Profiles[0].MinAllocatableMilliCPU, AllocatableMemoryBytes: pool.Profiles[0].MinAllocatableMemory, Taints: []model.CapacityNativeWorkerPhaseTaint{{Key: capacity.NativeWorkerReservedTaint, Value: pool.PoolUID, Effect: "NoSchedule"}, {Key: r.spec.NativeWorkerLifecycleBinding.PhaseObserver.QuarantineTaintKey, Value: pool.PoolUID, Effect: "NoSchedule"}}, Addresses: []model.CapacityNativeWorkerPhaseAddress{{Type: "InternalIP", Address: a.OverlayIPv4}}}}
 	phase.Registrations = []model.CapacityNativeWorkerRegistryEntry{{NodeUID: a.NodeUID, ProviderID: a.Physical.ProviderID, Profile: a.Profile, PhysicalSpecSHA256: a.PhysicalSpecSHA256, RegistrationBindingSHA256: pool.Profiles[0].RegistrationBindingSHA, CapacityPolicyID: a.PolicyID.String(), IntentGeneration: a.Generation, FencingToken: a.FencingToken, CreationProofSHA256: a.BirthSHA256, Admission: model.CapacityNativeWorkerRegistryAdmission{State: "quarantined"}}}
+	phase.Candidates[0].Registrations = append([]model.CapacityNativeWorkerRegistryEntry{}, phase.Registrations...)
 	approval := r.revisions.Catalogs[0].signed.Catalog.Revisions[0]
 	pod := model.CapacityNativeWorkerMemberPodFact{Identity: *c.Pod, NodeName: c.Node.Name, Phase: "Running", TerminationGraceSeconds: 30, Finalizers: []string{}, Controllers: r.revisions.Lineage[approval.RevisionSHA256], PDBs: []model.CapacityNativeWorkerMemberPDB{}, ContractID: approval.Identity.ContractID, ContractMatched: true, StorageKinds: []string{"downward_api"}, WorkloadRevisionSHA256: approval.RevisionSHA256}
 	inventory := model.CapacityNativeWorkerAbortInventoryObservation{Schema: "native_worker_abort_inventory_v1", SourceCommit: b.Reader.SourceCommit, BindingScopeSHA256: b.Reader.ScopeSHA256, Adapter: b.Reader.Adapter, BindingName: b.Reader.Name, Requested: model.CapacityNativeWorkerAbortInventoryRequest{BindingName: b.Reader.Name, ProviderID: a.Physical.ProviderID, CreationProofSHA256: a.BirthSHA256, NodeName: c.Node.Name}, ObservedAt: now, Phase: phase, BeforePhaseEvidence: phase.EvidenceSHA256, TargetActivePods: 1, Complete: true, PodsComplete: true, PodsAllNamespaces: true, PodCollectionVersion: "ci-all-target-pods-rv", TargetPodEvidenceSHA256: strings.Repeat("2", 64), EvidenceSHA256: strings.Repeat("3", 64)}
@@ -173,6 +174,29 @@ func nativeMemberInstallerPGFlowFixture(t *testing.T) nativeMemberInstallerPGFlo
 	})
 	if e != nil {
 		t.Fatal("real parent/FK preparatory seed fixture", e)
+	}
+	// Exercise the actual read/custody fixture before Store.Issue. In particular,
+	// the model's phase decoder refuses null nested collections: a missing
+	// candidate registration list must not be hidden by the outer Facts value.
+	facts, e := r.Facts(t.Context(), a, seed)
+	if e != nil {
+		t.Fatal("pre-Issue fixture read/custody facts", e)
+	}
+	owned, e := nativeMemberOwnedFacts(facts)
+	if e != nil || len(owned.Observation.Inventory.Phase.Candidates) != 1 || !reflect.DeepEqual(owned.Observation.Inventory.Phase.Candidates[0].Registrations, facts.Observation.Inventory.Phase.Registrations) {
+		t.Fatal("complete fixture Facts must cross the strict owned phase decoder", e)
+	}
+	registrations := append([]model.CapacityNativeWorkerRegistryEntry{}, facts.Observation.Inventory.Phase.Registrations...)
+	bad := facts
+	bad.Observation.Inventory.Phase.Candidates = append([]model.CapacityNativeWorkerPhaseCandidate{}, facts.Observation.Inventory.Phase.Candidates...)
+	bad.Observation.Inventory.Phase.Candidates[0].Registrations = nil
+	if _, e := nativeMemberOwnedFacts(bad); e == nil {
+		t.Fatal("null candidate registration list bypassed the existing phase decoder")
+	}
+	facts.Observation.Inventory.Phase.Candidates[0].Registrations[0].NodeUID = uuid.NewString()
+	facts.Observation.Inventory.Phase.Registrations[0].NodeUID = uuid.NewString()
+	if !reflect.DeepEqual(owned.Observation.Inventory.Phase.Candidates[0].Registrations, registrations) || !reflect.DeepEqual(owned.Observation.Inventory.Phase.Registrations, registrations) || r.sends.Load() != 0 || r.resolves.Load() != 0 {
+		t.Fatal("fixture ownership roundtrip aliased registrations or created a mutation/authority call")
 	}
 	return nativeMemberInstallerPGFlow{base: f, runtime: r, catalog: catalog, seed: seed}
 }

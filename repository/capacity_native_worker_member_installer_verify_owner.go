@@ -843,9 +843,9 @@ func (v *nativeMemberOwnerVerifier) apiCertificates(clientB64, serverB64 string,
 	if e != nil {
 		return time.Time{}, e
 	}
+	defer clear(serverRaw)
 	server, e := x509.ParseCertificate(serverRaw)
 	hash = nativeMemberRawSHA(serverRaw)
-	clear(serverRaw)
 	if e != nil || server.IsCA || hash != b.ServerCertificateSHA256 {
 		return time.Time{}, errNativeMember
 	}
@@ -907,87 +907,104 @@ func nativeMemberOwnerScopeSHA(scope nativeMemberInstallerOwnerScope) string {
 	return nativeMemberRawSHA(raw)
 }
 
+// Fixed Source-only stage diagnostics preserve the generic caller error text
+// and status; formatting stays redacted. Same-package CI uses errors.As; no raw
+// credential, consumer identity, certificate, body, hash or wrapped error enters.
+type nativeMemberOwnerCredentialStageError struct{ stage string }
+
+func (nativeMemberOwnerCredentialStageError) Error() string { return errNativeMember.Error() }
+func (nativeMemberOwnerCredentialStageError) Unwrap() error { return errNativeMember }
+func (nativeMemberOwnerCredentialStageError) Format(s fmt.State, _ rune) {
+	_, _ = io.WriteString(s, nativeMemberCurrentPrivate)
+}
+func (nativeMemberOwnerCredentialStageError) MarshalJSON() ([]byte, error) {
+	return nil, errNativeMember
+}
+func nativeMemberOwnerCredentialFailure(stage string) error {
+	return nativeMemberOwnerCredentialStageError{stage}
+}
+
 func (v *nativeMemberOwnerVerifier) credentials(proof nativeMemberOwnerCredentialInventoryOriginal) error {
 	if proof.Schema != "native_placement_credential_inventory_original_v1" || proof.Scope != v.scope || proof.ExpectedInventorySHA256 != v.contracts.legacy.CredentialInventorySHA256 || len(proof.Consumers) != len(v.expected.Consumers) || v.inventory.OwnerSecretReader == nil {
-		return errNativeMember
+		return nativeMemberOwnerCredentialFailure("proof-shape")
 	}
 	if _, e := v.clock(proof.StartedAt, proof.CompletedAt, false); e != nil {
-		return e
+		return nativeMemberOwnerCredentialFailure("proof-clock")
 	}
 	previous := ""
 	nativeCount := 0
 	for i, actual := range proof.Consumers {
 		expected := v.expected.Consumers[i]
 		if actual.ID <= previous || actual.ID != expected.ID || actual.Role != expected.Role || actual.Image != expected.Image || actual.SourceCommit != expected.SourceCommit || actual.ConfigSHA256 != expected.ConfigSHA256 || actual.CredentialRef != expected.CredentialRef || actual.CredentialSHA256 != expected.CredentialSHA256 || actual.Container != expected.Container || actual.ImmutableSecretUID != expected.ImmutableSecretUID || actual.ImmutableSecretNamespace != expected.ImmutableSecretNamespace || actual.ImmutableSecretName != expected.ImmutableSecretName || actual.SDKBindingName != expected.SDKBindingName || actual.SDKScopeSHA256 != expected.SDKScopeSHA256 || actual.Parent.UID != expected.Parent.UID || actual.Parent.APIVersion != expected.Parent.APIVersion || actual.Parent.Kind != "Deployment" || actual.Parent.Namespace != expected.Parent.Namespace || actual.Parent.Name != expected.Parent.Name || !nativeMemberCurrentSource(actual.SourceCommit) || !nativeMemberCustodySHA(actual.ConfigSHA256) || !nativeMemberCustodySHA(actual.CredentialSHA256) {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("consumer-identity")
 		}
 		previous = actual.ID
 		if actual.Role == "native_provider_mutator" {
 			nativeCount++
 			if actual.SDKScopeSHA256 != actual.ConfigSHA256 {
-				return errNativeMember
+				return nativeMemberOwnerCredentialFailure("native-scope")
 			}
 		} else if actual.Role != "legacy_provider_mutator" {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("consumer-role")
 		}
 		var pin nativeMemberInstallerSecretReadPin
 		for _, p := range v.inventory.OwnerSecretReader.Secrets {
 			if p.CredentialRef == actual.CredentialRef && p.UID == actual.ImmutableSecretUID && p.Namespace == actual.ImmutableSecretNamespace && p.Name == actual.ImmutableSecretName {
 				if pin.ID != "" {
-					return errNativeMember
+					return nativeMemberOwnerCredentialFailure("secret-pin-duplicate")
 				}
 				pin = p
 			}
 		}
 		if pin.ID == "" {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("secret-pin-missing")
 		}
 		raw, e := v.get(actual.ImmutableSecretOriginalID, "native_placement_owner_secret_read_v1")
 		var secret nativeMemberOwnerSecretOriginal
 		reader := v.inventory.OwnerSecretReader
 		if e != nil || nativeMemberOwnerDecode(raw, &secret) != nil || secret.Schema != "native_placement_owner_secret_read_v1" || secret.Scope != v.scope || secret.SystemSourceCommit != v.descriptor.SystemSourceCommit || secret.Origin != reader.Origin || secret.Path != "/api/v1/namespaces/"+pin.Namespace+"/secrets/"+pin.Name || secret.Principal != reader.Credential.Principal || secret.HTTPStatus != 200 || secret.Namespace != pin.Namespace || secret.Name != pin.Name || secret.UID != pin.UID || secret.ResourceVersion == "" || secret.ResourceVersion != actual.ImmutableSecretResourceVersion || !secret.Immutable || secret.DataKey != pin.DataKey || secret.CredentialRef != pin.CredentialRef || secret.CredentialSHA256 != pin.CredentialSHA256 || secret.CredentialSHA256 != actual.CredentialSHA256 || !nativeMemberCustodySHA(secret.ResponseSHA256) || !secret.BodyReadEOF || !secret.BodyCloseOK || secret.ContextFailed || secret.TransportErrorClass != "" {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("secret-frame")
 		}
 		if _, e = v.clock(secret.StartedAt, secret.CompletedAt, false); e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("secret-clock")
 		}
 		end, e := v.apiCertificates(secret.ClientCertificateB64URL, secret.ServerCertificateB64URL, reader.Credential, false, v.parent.now)
 		if e != nil || v.cap(secret.CompletedAt, end, false) != nil {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("secret-certificates")
 		}
 		path, e := nativeMemberInstallerObjectPath(expected.Parent.APIVersion, expected.Parent.Kind, expected.Parent.Namespace, expected.Parent.Name)
 		if e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("controller-path")
 		}
 		body, e := v.kube("credential-controller/"+actual.ID, path)
 		if e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("controller-http")
 		}
 		controller, e := nativeMemberInstallerAPIObject(body)
 		clear(body)
 		if e != nil || string(controller.GetUID()) != actual.Parent.UID || controller.GetResourceVersion() != actual.Parent.ResourceVersion || controller.GetGeneration() != actual.Parent.Generation || controller.GetDeletionTimestamp() != nil {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("controller-identity")
 		}
 		namespace := actual.Parent.Namespace
 		rsRaw, e := v.kube("credential-rs/"+nativeMemberRawSHA([]byte(namespace))[:20], "/apis/apps/v1/namespaces/"+namespace+"/replicasets")
 		if e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("replicasets-http")
 		}
 		podRaw, e := v.kube("credential-pods/"+nativeMemberRawSHA([]byte(namespace))[:20], "/api/v1/namespaces/"+namespace+"/pods")
 		if e != nil {
 			clear(rsRaw)
-			return e
+			return nativeMemberOwnerCredentialFailure("pods-http")
 		}
 		sets, e := nativeMemberInstallerCompleteList(rsRaw, "apps/v1", "ReplicaSet", namespace)
 		clear(rsRaw)
 		if e != nil {
 			clear(podRaw)
-			return e
+			return nativeMemberOwnerCredentialFailure("replicasets-list")
 		}
 		pods, e := nativeMemberInstallerCompleteList(podRaw, "v1", "Pod", namespace)
 		clear(podRaw)
 		if e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("pods-list")
 		}
 		owned := map[string]string{}
 		for _, rs := range sets {
@@ -1014,65 +1031,65 @@ func (v *nativeMemberOwnerVerifier) credentials(proof nativeMemberOwnerCredentia
 			}
 		}
 		if !ok || replicas < 0 || replicas > 1 {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("controller-replicas")
 		}
 		observed, _, _ := unstructured.NestedInt64(data, "status", "observedGeneration")
 		if observed < controller.GetGeneration() || observed != actual.Parent.ObservedGeneration {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("controller-observed-generation")
 		}
 		_ = status
 		if pin.Namespace != actual.Parent.Namespace || !nativeMemberOwnerTemplateUsesSecret(nativeMemberInstallerMap(spec["template"]), actual.Container, pin.Name, pin.DataKey) {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("template-secret-reference")
 		}
 		expectedIDs := []string{"credential-controller/" + actual.ID, "credential-rs/" + nativeMemberRawSHA([]byte(namespace))[:20], "credential-pods/" + nativeMemberRawSHA([]byte(namespace))[:20], actual.ImmutableSecretOriginalID}
 		if actual.Role == "legacy_provider_mutator" && replicas == 0 {
 			if len(selected) != 0 || actual.PodUID != "" || actual.PodResourceVersion != "" || actual.ContainerID != "" || !actual.StartedAt.IsZero() {
-				return errNativeMember
+				return nativeMemberOwnerCredentialFailure("legacy-empty-roster")
 			}
 			template, e := json.Marshal(spec["template"])
 			if e != nil || nativeMemberRawSHA(template) != actual.ConfigSHA256 {
-				return errNativeMember
+				return nativeMemberOwnerCredentialFailure("legacy-template-hash")
 			}
 			sort.Strings(expectedIDs)
 			if !reflect.DeepEqual(actual.NativeOriginalIDs, expectedIDs) {
-				return errNativeMember
+				return nativeMemberOwnerCredentialFailure("legacy-exact-original-set")
 			}
 			continue
 		}
 		if replicas != 1 || len(selected) != 1 || string(selected[0].GetUID()) != actual.PodUID || selected[0].GetResourceVersion() != actual.PodResourceVersion || !nativeMemberRevisionUUID(actual.PodUID) || actual.PodResourceVersion == "" || actual.ContainerID == "" || !nativeMemberRevisionUTC(actual.StartedAt) {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("native-pod-selection")
 		}
 		processRaw, e := v.get("consumer/"+actual.ID, "native_placement_credential_consumer_read_v1")
 		var process nativeMemberOwnerConsumerReadOriginal
 		if e != nil || nativeMemberOwnerDecode(processRaw, &process) != nil || process.Schema != "native_placement_credential_consumer_read_v1" || process.Scope != v.scope || process.SystemSourceCommit != v.descriptor.SystemSourceCommit || process.ConsumerID != actual.ID || process.PodUID != actual.PodUID || process.PodResourceVersion != actual.PodResourceVersion || process.ContainerID != actual.ContainerID || process.PID <= 1 || process.StartTicks == 0 || !nativeMemberCustodySHA(process.CgroupSHA256) || !nativeMemberCustodySHA(process.EnvironmentSHA256) || process.CredentialSHA256 != actual.CredentialSHA256 {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("native-process-frame")
 		}
 		if _, e = v.clock(process.StartedAt, process.CompletedAt, false); e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("native-process-clock")
 		}
 		if process.PodOriginalID != "credential-pod/"+actual.ID {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("native-process-path")
 		}
 		podPath, e := nativeMemberInstallerObjectPath("v1", "Pod", actual.Parent.Namespace, selected[0].GetName())
 		if e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("native-pod-path")
 		}
 		body, e = v.kube(process.PodOriginalID, podPath)
 		if e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("native-pod-http")
 		}
 		pod, e := nativeMemberInstallerAPIObject(body)
 		clear(body)
 		if e != nil || pod.GetAPIVersion() != "v1" || pod.GetKind() != "Pod" || pod.GetNamespace() != actual.Parent.Namespace || string(pod.GetUID()) != actual.PodUID || pod.GetResourceVersion() != actual.PodResourceVersion || pod.GetDeletionTimestamp() != nil {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("native-pod-identity")
 		}
 		containers, _, e := unstructured.NestedSlice(pod.Object, "spec", "containers")
 		if e != nil || len(containers) != 1 || nativeMemberInstallerMap(containers[0])["name"] != actual.Container || nativeMemberInstallerMap(containers[0])["image"] != actual.Image {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("native-pod-spec")
 		}
 		statuses, _, e := unstructured.NestedSlice(pod.Object, "status", "containerStatuses")
 		if e != nil {
-			return e
+			return nativeMemberOwnerCredentialFailure("native-pod-statuses")
 		}
 		running := false
 		for _, s := range statuses {
@@ -1083,29 +1100,29 @@ func (v *nativeMemberOwnerVerifier) credentials(proof nativeMemberOwnerCredentia
 			}
 		}
 		if !running {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("native-pod-running")
 		}
 		if actual.Role == "native_provider_mutator" {
 			if process.QualifiedSourceCommit != actual.SourceCommit || process.ConfigurationSHA256 != actual.SDKScopeSHA256 || process.BindingName != actual.SDKBindingName || process.BindingSourceCommit != actual.SourceCommit || process.CredentialFileSHA256 != actual.CredentialSHA256 || process.CredentialFile == "" || process.ProjectID == "" || process.BinaryQualificationOriginalID != "native-provider-binary-qualification" {
-				return errNativeMember
+				return nativeMemberOwnerCredentialFailure("native-provider-binding")
 			}
 			qualification, e := v.get(process.BinaryQualificationOriginalID, "hcloud_native_platform_binary_qualification_v1")
 			if e != nil || nativeMemberRawSHA(qualification) != v.expected.NativeProviderQualification.SHA256 {
-				return errNativeMember
+				return nativeMemberOwnerCredentialFailure("native-binary-pin")
 			}
 			if !nativeMemberOwnerNativeQualification(qualification, actual.SourceCommit, process.ExecutableSHA256, process.ExecutableBytes) {
-				return errNativeMember
+				return nativeMemberOwnerCredentialFailure("native-binary-qualification")
 			}
 			expectedIDs = append(expectedIDs, process.BinaryQualificationOriginalID)
 		}
 		expectedIDs = append(expectedIDs, process.PodOriginalID, "consumer/"+actual.ID)
 		sort.Strings(expectedIDs)
 		if !reflect.DeepEqual(actual.NativeOriginalIDs, expectedIDs) {
-			return errNativeMember
+			return nativeMemberOwnerCredentialFailure("native-exact-original-set")
 		}
 	}
 	if nativeCount != 1 {
-		return errNativeMember
+		return nativeMemberOwnerCredentialFailure("native-consumer-count")
 	}
 	return nil
 }
@@ -2897,8 +2914,20 @@ func nativeMemberOwnerExpectedQuiescence(scope nativeMemberInstallerOwnerScope, 
 	// the /scale wire therefore represents requested zero by field absence;
 	// a full Deployment/ReplicaSet without replicas still fails closed.
 	nonzero := "(!has(dyn(object).spec.replicas) ? request.subResource != \"scale\" : dyn(object).spec.replicas != 0)"
-	dep := "request.resource.group == \"apps\" && request.resource.resource == \"deployments\" && request.name == " + quote(ca.Controller.Name) + " && (request.operation == \"CREATE\" || (request.operation == \"UPDATE\" && " + nonzero + "))"
-	rulesRS := "request.resource.group == \"apps\" && request.resource.resource == \"replicasets\" && request.operation in [\"CREATE\",\"UPDATE\"] && (" + rs + ") && (request.operation == \"CREATE\" || " + nonzero + ")"
+	var deployment strings.Builder
+	deployment.WriteString("request.resource.group == \"apps\" && request.resource.resource == \"deployments\" && request.name == ")
+	deployment.WriteString(quote(ca.Controller.Name))
+	deployment.WriteString(" && (request.operation == \"CREATE\" || (request.operation == \"UPDATE\" && ")
+	deployment.WriteString(nonzero)
+	deployment.WriteString("))")
+	dep := deployment.String()
+	var replicaSet strings.Builder
+	replicaSet.WriteString("request.resource.group == \"apps\" && request.resource.resource == \"replicasets\" && request.operation in [\"CREATE\",\"UPDATE\"] && (")
+	replicaSet.WriteString(rs)
+	replicaSet.WriteString(") && (request.operation == \"CREATE\" || ")
+	replicaSet.WriteString(nonzero)
+	replicaSet.WriteString(")")
+	rulesRS := replicaSet.String()
 	rulesPod := "request.resource.group == \"\" && request.resource.resource == \"pods\" && request.operation == \"CREATE\" && (" + pod + ")"
 	expression := "!(request.namespace == " + quote(ca.Controller.Namespace) + " && ((" + dep + ") || (" + rulesRS + ") || (" + rulesPod + ")))"
 	// Compile the API's defaults explicitly so original POST201/GET specs are

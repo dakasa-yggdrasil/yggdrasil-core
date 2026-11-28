@@ -161,6 +161,16 @@ closed; reopening requires the same ID/spec/checksum CAS after owner proof.
 These commands are distinct from the source census's three utility-script
 operation families; the complete source census includes the command file.
 
+REPIN requires its dedicated protected `native_worker_member_repin_bindings_v1`
+envelope. Its member declaration retains the startup v1 shape; the complete
+readiness-producer declaration explicitly supplies NEW probe/worker image pins
+and Source commits. Both producer Sources match the NEW descriptor Core Source.
+The member preimage checksum must match the current closed policy before normal
+policy validation, exact declaration comparison and same-ID closed CAS. Startup
+files and descriptor17 are unchanged. Declared images are not qualified artifacts
+or owner observations; independent pre-open gates still apply, and OLD history
+is never repinned.
+
 The independently verified projection uses the existing ordered private fields
 objects, enforcement, legacy_controllers and observed_at. Its exact digest and
 original context/Source/scope/epoch/custody reference follow one owned cut into

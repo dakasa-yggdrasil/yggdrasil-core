@@ -23,6 +23,29 @@ func nativeMemberInstallerAPIObject(raw []byte) (*unstructured.Unstructured, err
 	return &unstructured.Unstructured{Object: value}, nil
 }
 
+// Exact core/v1 Endpoints wire fields, including optional typed leaves.
+// The upstream top-level and nested Endpoints Go types are deprecated; the
+// observed API target and all prior conversion/type checks remain unchanged.
+type nativeMemberInstallerEndpointAddress struct {
+	IP        string                  `json:"ip"`
+	Hostname  string                  `json:"hostname,omitempty"`
+	NodeName  *string                 `json:"nodeName,omitempty"`
+	TargetRef *corev1.ObjectReference `json:"targetRef,omitempty"`
+}
+
+type nativeMemberInstallerEndpointPort struct {
+	Name        string          `json:"name,omitempty"`
+	Port        int32           `json:"port"`
+	Protocol    corev1.Protocol `json:"protocol,omitempty"`
+	AppProtocol *string         `json:"appProtocol,omitempty"`
+}
+
+type nativeMemberInstallerEndpointSubset struct {
+	Addresses         []nativeMemberInstallerEndpointAddress `json:"addresses,omitempty"`
+	NotReadyAddresses []nativeMemberInstallerEndpointAddress `json:"notReadyAddresses,omitempty"`
+	Ports             []nativeMemberInstallerEndpointPort    `json:"ports,omitempty"`
+}
+
 func nativeMemberInstallerSingletonAPIRoster(endpointRaw, nodeRaw []byte, inventory nativeMemberInstallerSingletonInventory, backend nativeMemberInstallerBackendItem) error {
 	origin, e := url.Parse(backend.Origin)
 	u, e2 := nativeMemberInstallerAPIObject(endpointRaw)
@@ -32,7 +55,7 @@ func nativeMemberInstallerSingletonAPIRoster(endpointRaw, nodeRaw []byte, invent
 	// Decode the exact v1 Endpoints wire without depending on its deprecated
 	// top-level Go type. EndpointSlice is a different API and custody target.
 	var endpoint struct {
-		Subsets []corev1.EndpointSubset `json:"subsets"`
+		Subsets []nativeMemberInstallerEndpointSubset `json:"subsets"`
 	}
 	if runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, &endpoint) != nil || len(endpoint.Subsets) != 1 {
 		return errNativeMember

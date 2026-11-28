@@ -115,6 +115,33 @@ type nativeMemberInstallationConfig struct {
 	MemberBindingsFile       string `json:"member_bindings_file"`
 }
 
+// REPIN has its own closed protected-file schema. Startup member v1 files
+// remain unchanged; no image provenance is inferred by relabeling old pins.
+type nativeMemberInstallationRepinBindings struct {
+	Schema            string                                      `json:"schema"`
+	MemberBindings    nativeMemberPrivateConfig                   `json:"member_bindings"`
+	ReadinessProducer *model.CapacityNativeWorkerReadinessBinding `json:"readiness_producer"`
+}
+
+func (nativeMemberInstallationRepinBindings) Format(s fmt.State, _ rune) {
+	_, _ = io.WriteString(s, nativeMemberCurrentPrivate)
+}
+func (nativeMemberInstallationRepinBindings) MarshalJSON() ([]byte, error) {
+	return nil, errNativeMember
+}
+
+func nativeMemberInstallationDecodeRepinBindings(raw []byte, cfg nativeMemberInstallationConfig, d nativeMemberInstallerDescriptor) (nativeMemberInstallationRepinBindings, error) {
+	var c nativeMemberInstallationRepinBindings
+	if capacity.DecodeNativeProbeResourceJSON(raw, &c) != nil || c.Schema != "native_worker_member_repin_bindings_v1" || c.ReadinessProducer == nil {
+		return nativeMemberInstallationRepinBindings{}, errNativeMember
+	}
+	m, r := c.MemberBindings, c.ReadinessProducer
+	if m.Schema != "native_worker_member_bindings_v1" || m.PolicyID != cfg.PolicyID || m.CoreSourceCommit != d.CoreSourceCommit || m.Authority.SystemSourceCommit != d.SystemSourceCommit || !nativeMemberAuthorityValid(m.Authority) || r.ProbeSourceCommit != d.CoreSourceCommit || r.CoreWorkerSourceCommit != d.CoreSourceCommit {
+		return nativeMemberInstallationRepinBindings{}, errNativeMember
+	}
+	return c, nil
+}
+
 type nativeMemberInstallationOriginalState struct {
 	mu     *sync.RWMutex
 	closed *atomic.Bool
@@ -345,17 +372,19 @@ func nativeMemberInstallationFailure(stage string, cause error) error {
 func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeMemberInstallationConfig, d nativeMemberInstallerDescriptor, operation string) (json.RawMessage, error) {
 	// New binding refs are loaded before any DB lock. They are protected local
 	// configuration, not a free workflow/HTTP replacement policy document.
+	var repin nativeMemberInstallationRepinBindings
 	var member nativeMemberPrivateConfig
 	if operation == NativeWorkerMemberInstallationRepin {
 		raw, e := nativeReadinessReadFile(cfg.MemberBindingsFile, 2<<20, true)
 		if e != nil {
 			return nil, errNativeMember
 		}
-		e = capacity.DecodeNativeProbeResourceJSON(raw, &member)
+		repin, e = nativeMemberInstallationDecodeRepinBindings(raw, cfg, d)
 		clear(raw)
-		if e != nil || member.Schema != "native_worker_member_bindings_v1" || member.PolicyID != cfg.PolicyID || member.CoreSourceCommit != d.CoreSourceCommit || member.Authority.SystemSourceCommit != d.SystemSourceCommit || !nativeMemberAuthorityValid(member.Authority) {
+		if e != nil {
 			return nil, errNativeMember
 		}
+		member = repin.MemberBindings
 	}
 	tx, e := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if e != nil {
@@ -389,7 +418,7 @@ func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeM
 			return nil, errNativeMember
 		}
 	} else {
-		if policy.Metadata.Active {
+		if policy.Metadata.Active || member.PolicyChecksum != policy.Checksum {
 			return nil, errNativeMember
 		}
 		var specFields, lifeFields map[string]json.RawMessage
@@ -401,6 +430,10 @@ func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeM
 			return nil, errNativeMember
 		}
 		lifeFields["members"], e = json.Marshal(member.Binding)
+		if e != nil {
+			return nil, errNativeMember
+		}
+		lifeFields["readiness_producer"], e = json.Marshal(repin.ReadinessProducer)
 		if e != nil {
 			return nil, errNativeMember
 		}
@@ -432,7 +465,7 @@ func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeM
 		if e := capacity.ValidatePolicy(newPolicy); e != nil {
 			return nil, nativeMemberInstallationFailure("repin_policy_validate", e)
 		}
-		if newPolicy.NativeWorkerLifecycleBinding == nil || newPolicy.NativeWorkerLifecycleBinding.Members == nil || !reflect.DeepEqual(*newPolicy.NativeWorkerLifecycleBinding.Members, member.Binding) {
+		if newPolicy.NativeWorkerLifecycleBinding == nil || newPolicy.NativeWorkerLifecycleBinding.Members == nil || !reflect.DeepEqual(*newPolicy.NativeWorkerLifecycleBinding.Members, member.Binding) || !reflect.DeepEqual(newPolicy.NativeWorkerLifecycleBinding.ReadinessProducer, repin.ReadinessProducer) {
 			return nil, nativeMemberInstallationFailure("repin_member_binding_exact", nil)
 		}
 		// Pin the NEW active document we intend to open only after five facts.

@@ -48,7 +48,7 @@ const nativeMemberInstallationMemberHistorySQL = `WITH policy AS (
    AND a.attempt->'registry'=m.spec#>'{native_worker_pool_binding,registry_ref}'
    AND EXISTS(SELECT 1 FROM jsonb_array_elements(m.spec#>'{native_worker_lifecycle_binding,profiles}') q
     WHERE q->>'profile'=a.attempt->>'profile'
-     AND (q- 'excluded_ipv4')=(a.attempt->'execution'-'excluded_ipv4')
+     AND (q- 'excluded_ipv4')=((a.attempt->'execution') - 'excluded_ipv4')
      AND COALESCE(q->'excluded_ipv4','null'::jsonb)=COALESCE(a.attempt#>'{execution,excluded_ipv4}','null'::jsonb)),false) AS managed
  FROM public.capacity_native_worker_attempts a CROSS JOIN policy m WHERE a.policy_id=$1
 ), plan_base AS (

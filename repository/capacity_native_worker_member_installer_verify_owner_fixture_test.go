@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -1113,8 +1114,15 @@ func (f *nativeMemberOwnerFiveFixture) failureStage() string {
 		return "core-current"
 	}
 	var credentials nativeMemberOwnerCredentialInventoryOriginal
-	if nativeMemberOwnerDecode(v.raw["credential-inventory"], &credentials) != nil || v.credentials(credentials) != nil {
-		return "credential-inventory"
+	if nativeMemberOwnerDecode(v.raw["credential-inventory"], &credentials) != nil {
+		return "credential-inventory/proof-framing"
+	}
+	if e := v.credentials(credentials); e != nil {
+		var stage nativeMemberOwnerCredentialStageError
+		if errors.As(e, &stage) {
+			return "credential-inventory/" + stage.stage
+		}
+		return "credential-inventory/unclassified"
 	}
 	if v.provider("provider-isolation", credentials, false) != nil {
 		return "provider-isolation"
@@ -1271,5 +1279,35 @@ func TestNativeMemberInstallerOwnerFiveRefusesResignedSemanticFaults(t *testing.
 				t.Fatal("coherently signed semantic fault became accepted owner evidence")
 			}
 		})
+	}
+}
+
+func TestNativeMemberInstallerOwnerAPICertificatesRetainsDERUntilVerification(t *testing.T) {
+	principal := "system:serviceaccount:ci-native:secret-reader"
+	groups := []string{"system:serviceaccounts", "system:serviceaccounts:ci-native"}
+	api := newNativeMemberOwnerFiveTLS(t, "127.0.0.1", map[string][]string{principal: groups}, false)
+	credential := nativeMemberInstallerAPICredential{Principal: principal, Groups: groups, CertificateSHA256: nativeMemberRawSHA(api.clientPEM[principal])}
+	contracts := nativeMemberInstallerContracts{}
+	contracts.backends.Items = []nativeMemberInstallerBackendItem{{ServerName: api.name, CASHA256: nativeMemberRawSHA(api.ca), ServerCertificateSHA256: nativeMemberRawSHA(api.leaf)}}
+	v := nativeMemberOwnerVerifier{age: 30 * time.Second, contracts: contracts, materials: &nativeMemberInstallerBackendPKI{files: map[string][]byte{"api-ca": bytes.Clone(api.ca)}}}
+	at := time.Now().UTC()
+	client := nativeMemberOwnerFiveB64(api.clientPEM[principal])
+	end, e := v.apiCertificates(client, nativeMemberOwnerFiveB64(api.leaf), credential, false, at)
+	if e != nil || !end.Equal(at.Add(v.age)) {
+		t.Fatal("valid CI certificate chain failed the actual helper or changed its original clock")
+	}
+
+	// Keep the DER structure and all identity/CA/SAN/time fields valid, but
+	// change a signature byte and repin its hash. Only real chain verification
+	// can reject this control; the exact-byte hash check alone cannot.
+	tampered := bytes.Clone(api.leaf)
+	defer clear(tampered)
+	tampered[len(tampered)-1] ^= 1
+	if _, e := x509.ParseCertificate(tampered); e != nil {
+		t.Fatal("CI signature-only mutation changed certificate framing")
+	}
+	v.contracts.backends.Items[0].ServerCertificateSHA256 = nativeMemberRawSHA(tampered)
+	if _, e := v.apiCertificates(client, nativeMemberOwnerFiveB64(tampered), credential, false, at); e == nil {
+		t.Fatal("hash-repinned invalid certificate signature passed the actual helper")
 	}
 }

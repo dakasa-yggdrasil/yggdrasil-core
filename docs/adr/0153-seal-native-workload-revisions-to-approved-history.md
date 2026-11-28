@@ -82,6 +82,17 @@ checksum of the intended active NEW document, while persisting active=false;
 the later operator opening must compare-and-set the same ID, spec and checksum.
 A new manifest version would change the scope and is not an opening procedure.
 Publication advisory locks precede row locks, with the exact preimage rechecked.
+REPIN's protected `member_bindings_file` now contains the closed
+`native_worker_member_repin_bindings_v1` envelope: `member_bindings` retains the
+unchanged startup `native_worker_member_bindings_v1` shape, and
+`readiness_producer` carries complete explicitly approved NEW probe and worker
+image declarations. Both producer Source pins must equal the NEW descriptor's
+Core Source. Never relabel OLD images automatically. Startup member files and
+the 17-field descriptor remain unchanged. The existing policy checksum must
+match before the same closed-gate CAS; full normal policy validation checks the
+joint producer, member and lifecycle declarations. Configuration is not image
+qualification or runtime evidence.
+
 
 The independently interpreted owner closure includes complete native-member
 history counts from four retained tables, in addition to the nine raw Core

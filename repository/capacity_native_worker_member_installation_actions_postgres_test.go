@@ -155,7 +155,15 @@ func TestNativeMemberInstallationPostgresRepinIntendedActiveChecksumKeepsClosedG
 	// This is validated protected CONFIGURATION, explicitly not an observed
 	// canary/authority. No runtime/factory is constructed by this test helper.
 	member := map[string]any{"schema": "native_worker_member_bindings_v1", "core_source_commit": newSource, "policy_id": policy.ID.String(), "policy_checksum": policy.Checksum, "binding": *f.f.p.NativeWorkerLifecycleBinding.Members, "authority": authority}
-	raw, e := json.Marshal(member)
+	// These are distinct, explicitly synthetic NEW image declarations. The
+	// installer must receive them; it may not rewrite Source on OLD images.
+	readiness := *f.f.p.NativeWorkerLifecycleBinding.ReadinessProducer
+	readiness.ProbeImage = "ci.invalid/new-probe@sha256:" + strings.Repeat("9", 64)
+	readiness.CoreWorkerImage = "ci.invalid/new-worker@sha256:" + strings.Repeat("8", 64)
+	readiness.ProbeSourceCommit, readiness.CoreWorkerSourceCommit = newSource, newSource
+	readiness.StartupTemplateSHA256 = strings.Repeat("7", 64)
+	envelope := map[string]any{"schema": "native_worker_member_repin_bindings_v1", "member_bindings": member, "readiness_producer": readiness}
+	raw, e := json.Marshal(envelope)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -165,6 +173,44 @@ func TestNativeMemberInstallationPostgresRepinIntendedActiveChecksumKeepsClosedG
 	}
 	cfg := nativeMemberInstallationConfig{PolicyID: policy.ID.String(), CohortID: "ci-cohort", MemberBindingsFile: path}
 	d := nativeMemberInstallerDescriptor{sha256: strings.Repeat("a", 64), RealmUID: pool.RealmUID, PoolUID: pool.PoolUID, Owner: pool.Owner, Epoch: pool.ExpectedPoolEpoch, CoreSourceCommit: newSource, SystemSourceCommit: authority.SystemSourceCommit}
+	if _, e := nativeMemberInstallationDecodeRepinBindings(raw, cfg, d); e != nil {
+		t.Fatal("explicit NEW protected declarations", e)
+	}
+	for _, fault := range []string{"legacy-startup", "missing-readiness", "null-readiness", "old-probe-source", "old-worker-source", "unknown-field", "case-alias", "duplicate-schema"} {
+		t.Run(fault, func(t *testing.T) {
+			candidate := map[string]any{"schema": envelope["schema"], "member_bindings": member, "readiness_producer": readiness}
+			r := readiness
+			switch fault {
+			case "legacy-startup":
+				candidate = member
+			case "missing-readiness":
+				delete(candidate, "readiness_producer")
+			case "null-readiness":
+				candidate["readiness_producer"] = nil
+			case "old-probe-source":
+				r.ProbeSourceCommit = oldSource
+				candidate["readiness_producer"] = r
+			case "old-worker-source":
+				r.CoreWorkerSourceCommit = oldSource
+				candidate["readiness_producer"] = r
+			case "unknown-field":
+				candidate["untrusted"] = true
+			case "case-alias":
+				candidate["Schema"] = candidate["schema"]
+				delete(candidate, "schema")
+			}
+			bad, e := json.Marshal(candidate)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if fault == "duplicate-schema" {
+				bad = append([]byte(`{"schema":"native_worker_member_repin_bindings_v1",`), bad[1:]...)
+			}
+			if _, e := nativeMemberInstallationDecodeRepinBindings(bad, cfg, d); e == nil {
+				t.Fatal("ambiguous or stale REPIN declarations accepted")
+			}
+		})
+	}
 	if _, e = f.f.db.ExecContext(ctx, `UPDATE public.manifests SET active=false WHERE id=$1`, policy.ID); e != nil {
 		t.Fatal(e)
 	}
@@ -263,7 +309,7 @@ func TestNativeMemberInstallationPostgresRepinIntendedActiveChecksumKeepsClosedG
 		t.Fatal("same repinned policy")
 	}
 	closed, p, e := nativeMemberInstallationPolicy(row)
-	if e != nil || closed.ID != policy.ID || closed.Metadata.Active || closed.Checksum == policy.Checksum || p.NativeWorkerLifecycleBinding.SourceCommit != newSource {
+	if e != nil || closed.ID != policy.ID || closed.Metadata.Active || closed.Checksum == policy.Checksum || p.NativeWorkerLifecycleBinding.SourceCommit != newSource || !reflect.DeepEqual(p.NativeWorkerLifecycleBinding.ReadinessProducer, &readiness) {
 		t.Fatal("REPIN changed identity or opened admission", e)
 	}
 	active := true
