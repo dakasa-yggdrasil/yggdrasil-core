@@ -1,8 +1,46 @@
 # Documentation freshness
 
-verified_at_commit: 136b13deb43667b80e09f36a356c451ec92ebb28
-verified_diff_sha256: ee13d0f51331a600f0ca189b140f4d4c25bbaa9987b7db8cdd7358c3946989ee
+verified_at_commit: 1de447fe330efaba8e45e32c6aba05cf9e46f2ce
+verified_diff_sha256: 8c19a447de0afa934eae994c88d506940b95ff07533db83787e34458ecfdf413
 reconciler_schema: 1
+
+Current successor review: retained CI2 originals report the exact-schema123
+mismatch, repository lint/deprecation diagnostics, a null legacy projection,
+missing tables in the shared revision fixture, and rejected whole-five/Issue
+controls. This successor preserves those failures. It updates schema evidence,
+uses the existing isolated PostgreSQL fixture, supplies the required object in
+the legacy round trip and keeps only fixed private diagnostic stages/SQLSTATE.
+Diagnostics do not repair or bypass an unknown semantic branch. The actual
+successor CI must still qualify both positive controls and every adversary.
+
+The Core/System guard expressions now share JSON-double-quoted fixed CEL
+literals and json.Marshal-quoted dynamic values without CodeQL suppression.
+Only the Scale subresource treats its omitted int32 replicas as default zero;
+missing replicas on full Deployment/ReplicaSet objects remain denied. Actual
+K3s CEL compilation, denial/zero controls and CodeQL remain required CI gates.
+
+The opt-in paged workload/zlib v2 path retains all original bytes and clocks.
+Physical 128/256KiB/8MiB/reply12MiB bounds remain; decoded grammar is limited to
+1MiB per pack, 16MiB total and 512 logical originals. Three-item pages and 128
+pages per collection are finite limits, not an operational capacity claim.
+Incomplete, oversized, stale or otherwise unqualified cuts stay HOLD.
+
+The unchanged textual generator actually produced 1065 production source
+records, 61 HTTP-egress records and 73 public event records. Only five actual
+service-contract evidence hashes changed; prior reviews and generator/checker
+criteria remain intact. The select-only inventory contains 99 unit, 16 PostgreSQL
+and 2 ownership roots: 117 distinct and 133 intended PostgreSQL16/17-matrix
+executions. No test, compiler, build, linter, analyzer or SQL ran locally.
+
+The actual installed dev/modified CLI SHA256 is
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7;
+version reports dakasa dev (none). It generated this schema-one Source plan and
+both outputs. Their original dirty=true provenance is retained and every listed
+input digest matches the actual file. All five planned targets were reviewed.
+No clean/released binary, successful current CI, production installation,
+provider switch, paid creation or runtime adoption is claimed.
+
+## Earlier successor review (historical)
 
 Current successor review: the first Draft CI stopped at three repository
 compilation diagnostics (two inaccessible DNS-rule references and one unused
