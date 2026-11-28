@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -16,6 +17,9 @@ import (
 	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
 	"github.com/google/uuid"
 )
+
+// Same closed DNS-label rule as the capacity protocol, owned by this package.
+var nativeMemberRevisionDNSLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // A verified signature is not a mutation grant. The owner still has to accept
 // the monotonic head durably and join actual workload originals at its cut.
@@ -57,7 +61,7 @@ func nativeMemberRevisionText(s string) bool {
 // The existing exact PodContract is kept, except Image is supplied by an
 // immutable approved identity. Every other field must equal the stable pin.
 func nativeMemberRevisionContractValid(c model.CapacityNativeWorkerMemberPodContract, image bool) bool {
-	if !nativeMemberRevisionText(c.ID) || !marketDNSLabel.MatchString(c.Namespace) || !strings.HasPrefix(c.DeploymentName, "nw-") || !marketDNSLabel.MatchString(c.DeploymentName) || !nativeMemberRevisionUUID(c.DeploymentUID) || len(c.Selector) < 1 || len(c.Selector) > 32 || c.Environment == nil || len(c.Environment) > 64 || c.MinReplicas < 1 || c.MaxReplicas < c.MinReplicas || c.MaxReplicas > 4 || !marketDNSLabel.MatchString(c.ServiceAccount) || !marketDNSLabel.MatchString(c.Container) || !nativeMemberRevisionText(c.Command) || !strings.HasPrefix(c.Command, "/") || !nativeMemberRevisionText(c.ProjectionDir) || !strings.HasPrefix(c.ProjectionDir, "/") || !marketDNSLabel.MatchString(c.ProjectionVolume) || !marketDNSLabel.MatchString(c.AdmissionSecret) || !nativeMemberRevisionText(c.AdmissionKey) {
+	if !nativeMemberRevisionText(c.ID) || !nativeMemberRevisionDNSLabel.MatchString(c.Namespace) || !strings.HasPrefix(c.DeploymentName, "nw-") || !nativeMemberRevisionDNSLabel.MatchString(c.DeploymentName) || !nativeMemberRevisionUUID(c.DeploymentUID) || len(c.Selector) < 1 || len(c.Selector) > 32 || c.Environment == nil || len(c.Environment) > 64 || c.MinReplicas < 1 || c.MaxReplicas < c.MinReplicas || c.MaxReplicas > 4 || !nativeMemberRevisionDNSLabel.MatchString(c.ServiceAccount) || !nativeMemberRevisionDNSLabel.MatchString(c.Container) || !nativeMemberRevisionText(c.Command) || !strings.HasPrefix(c.Command, "/") || !nativeMemberRevisionText(c.ProjectionDir) || !strings.HasPrefix(c.ProjectionDir, "/") || !nativeMemberRevisionDNSLabel.MatchString(c.ProjectionVolume) || !nativeMemberRevisionDNSLabel.MatchString(c.AdmissionSecret) || !nativeMemberRevisionText(c.AdmissionKey) {
 		return false
 	}
 	if image {
@@ -116,7 +120,7 @@ func NativeWorkerMemberRevisionIdentitySHA(v model.CapacityNativeWorkerRevisionI
 	if v.SourceCommit == strings.Repeat("0", 40) {
 		return "", errNativeMember
 	}
-	if !nativeMemberRevisionContractValid(v.PodContract, true) || v.ContractID != v.PodContract.ID || v.DeploymentUID != v.PodContract.DeploymentUID || !nativeMemberRevisionUUID(v.ReplicaSetUID) || !marketDNSLabel.MatchString(v.ReplicaSetName) || v.ReplicaSetGeneration < 1 || v.DeploymentRevision < 1 || v.Image != v.PodContract.Image || !nativeRuntimeCommit(v.SourceCommit) || !nativeMemberRevisionHash(v.PublisherReceiptSHA256) {
+	if !nativeMemberRevisionContractValid(v.PodContract, true) || v.ContractID != v.PodContract.ID || v.DeploymentUID != v.PodContract.DeploymentUID || !nativeMemberRevisionUUID(v.ReplicaSetUID) || !nativeMemberRevisionDNSLabel.MatchString(v.ReplicaSetName) || v.ReplicaSetGeneration < 1 || v.DeploymentRevision < 1 || v.Image != v.PodContract.Image || !nativeRuntimeCommit(v.SourceCommit) || !nativeMemberRevisionHash(v.PublisherReceiptSHA256) {
 		return "", errNativeMember
 	}
 	return nativeMemberRevisionSHA(v), nil

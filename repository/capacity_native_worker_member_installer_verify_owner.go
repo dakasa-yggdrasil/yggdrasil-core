@@ -2892,9 +2892,9 @@ func nativeMemberOwnerExpectedQuiescence(scope nativeMemberInstallerOwnerScope, 
 	rs := "object.metadata.uid in " + string(ids)
 	// CREATE objects have no UID. Guard optional fields before every access.
 	rs = "(has(object.metadata.uid) && " + rs + ") || (" + owner + ")"
-	pod := "(has(object.metadata.labels) && " + strings.Join(selector, " && ") + ") || (has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.uid in " + string(ids) + ")) || object.spec.containers.exists(c, c.image == " + quote(ca.Image) + ")"
-	dep := "request.resource.group == 'apps' && request.resource.resource == 'deployments' && request.name == " + quote(ca.Controller.Name) + " && (request.operation == 'CREATE' || (request.operation == 'UPDATE' && (!has(object.spec.replicas) || object.spec.replicas != 0)))"
-	rulesRS := "request.resource.group == 'apps' && request.resource.resource == 'replicasets' && request.operation in ['CREATE','UPDATE'] && (" + rs + ") && (request.operation == 'CREATE' || !has(object.spec.replicas) || object.spec.replicas != 0)"
+	pod := "(has(object.metadata.labels) && " + strings.Join(selector, " && ") + ") || (has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.uid in " + string(ids) + ")) || dyn(object).spec.containers.exists(c, c.image == " + quote(ca.Image) + ")"
+	dep := "request.resource.group == 'apps' && request.resource.resource == 'deployments' && request.name == " + quote(ca.Controller.Name) + " && (request.operation == 'CREATE' || (request.operation == 'UPDATE' && (!has(dyn(object).spec.replicas) || dyn(object).spec.replicas != 0)))"
+	rulesRS := "request.resource.group == 'apps' && request.resource.resource == 'replicasets' && request.operation in ['CREATE','UPDATE'] && (" + rs + ") && (request.operation == 'CREATE' || !has(dyn(object).spec.replicas) || dyn(object).spec.replicas != 0)"
 	rulesPod := "request.resource.group == '' && request.resource.resource == 'pods' && request.operation == 'CREATE' && (" + pod + ")"
 	expression := "!(request.namespace == " + quote(ca.Controller.Namespace) + " && ((" + dep + ") || (" + rulesRS + ") || (" + rulesPod + ")))"
 	// Compile the API's defaults explicitly so original POST201/GET specs are
