@@ -1,6 +1,6 @@
 # Repo Summary (generated)
 
-_Generated from HEAD at: 2026-11-28T19:44:05-03:00_
+_Generated from HEAD at: 2026-11-28T20:41:51-03:00_
 
 ## Languages
 
@@ -24,7 +24,7 @@ _Generated from HEAD at: 2026-11-28T19:44:05-03:00_
 
 ## Top Directories by File Count
 
-- repository: 604 files (8515.9 KB)
+- repository: 604 files (8527.5 KB)
 - controllers/httpapi: 287 files (2947.5 KB)
 - controllers/message: 236 files (1998.5 KB)
 - internal/capacity: 213 files (2193.8 KB)

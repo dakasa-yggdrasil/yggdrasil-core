@@ -1,8 +1,46 @@
 # Documentation freshness
 
-verified_at_commit: 1de447fe330efaba8e45e32c6aba05cf9e46f2ce
-verified_diff_sha256: 8c19a447de0afa934eae994c88d506940b95ff07533db83787e34458ecfdf413
+verified_at_commit: dc905cb5707fba8737d4969a962c796e58471e15
+verified_diff_sha256: 4af9d910373c57dc22ed5b586bc18f50248c24789b05d1df534d4f59eb4ecd63
 reconciler_schema: 1
+
+Current successor review: retained CI3 originals report the member-history
+query SQLSTATE42725, Issue stage4 with zero authority resolver calls, refused
+whole-five positive controls, a deprecated nested EndpointSubset and two
+CodeQL quoting annotations. These failures remain preserved. Source fixes
+parenthesize JSONB extraction before subtraction, give candidate registrations
+an independent non-null list, retain parsed server DER through verification,
+and mirror the complete upstream endpoint wire fields. A direct certificate
+regression retains a valid chain and rejects a parseable signature mutation
+even with its SHA repinned. The original whole-five controls and eleven
+semantic adversaries remain unchanged; successor CI must still execute them.
+
+The two affected CEL expressions now use explicit token builders with identical
+json.Marshal-escaped literals, fragments and operand order. No suppression,
+sanitizer rule, guard predicate or System mirror is changed. CodeQL and the
+existing guard semantic gates remain required; Source review is not a pass.
+REPIN additionally requires its dedicated envelope with complete explicit NEW
+readiness producer declarations. Normal policy validation and exact comparison
+precede the same closed-policy CAS. Configuration does not qualify an image,
+prove owner facts or open admission; OLD history is retained byte-for-byte.
+
+The unchanged textual generator actually produced 1065 production source
+records, 61 HTTP-egress records and 73 public event records. Only four runtime
+file byte/hash records and five actual service-contract evidence hashes changed;
+old reviews, census rules and CI criteria remain intact. The select-only
+inventory has 100 unit, 16 PostgreSQL and 2 ownership roots: 118 distinct and
+134 intended PostgreSQL16/17-matrix executions. They are authored selections,
+not local passes. No test, build/compiler, analyzer, lint/vet or SQL ran locally.
+
+The installed CLI SHA256 remains
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7;
+version reports dakasa dev (none), with installed development/modified
+provenance. Its real schema-one plan and ai all outputs retain dirty=true.
+All ten input hashes and all five planned targets were reviewed against actual
+files. No clean/released binary, successful successor CI, runtime installation,
+provider switch, paid creation or production adoption is claimed.
+
+## CI3 preparation review (historical)
 
 Current successor review: retained CI2 originals report the exact-schema123
 mismatch, repository lint/deprecation diagnostics, a null legacy projection,
