@@ -92,7 +92,22 @@ func (f *nativeMemberCurrentPG) retain(t *testing.T, lanes ...string) {
 	}
 	facts := capacity.NativeWorkerMemberFacts{Fence: f.cut.fence, ValidUntil: f.cut.verified.state.ValidUntil, Physical: &capacity.NativeWorkerMemberPhysicalFact{Physical: *a.Physical, ObservedAt: now}}
 	facts.Observation.ObservedAt, facts.Observation.Inventory.ObservedAt, facts.Observation.Inventory.Phase.ObservedAt = now, now, now
+	// The actual Phase decoder rejects null arrays. Empty arrays are SQL-only
+	// framing; no completeness, API observation or canary is manufactured here.
+	facts.Observation.Inventory.Phase.Registrations = []model.CapacityNativeWorkerRegistryEntry{}
+	facts.Observation.Inventory.Phase.Candidates = []model.CapacityNativeWorkerPhaseCandidate{}
 	facts.Bootstrap.ObservedAt = now
+	rawFacts, err := json.Marshal(facts)
+	if err != nil {
+		t.Fatal("SQL-only facts marshal prerequisite", err)
+	}
+	var roundTripFacts capacity.NativeWorkerMemberFacts
+	if err = json.Unmarshal(rawFacts, &roundTripFacts); err != nil {
+		t.Fatal("SQL-only facts real decoder prerequisite", err)
+	}
+	if capacity.NativeWorkerMemberFactsSHA(roundTripFacts) != capacity.NativeWorkerMemberFactsSHA(facts) {
+		t.Fatal("SQL-only fact identity changed during JSON round trip")
+	}
 	until := nativeMemberMin(c.NotAfter, capacity.NativeWorkerMemberFactsValidUntil(p, a, facts))
 	if !until.After(now) {
 		t.Fatal("SQL-only fact clocks already expired")
