@@ -56,7 +56,7 @@ func (s *CapacityNativeWorkerMemberStore) networkPreflight(ctx context.Context, 
 	return &nativeMemberNetworkPreflight{PlanID: plan, Context: r.Context, Facts: facts, FenceContext: fc, cut: qualified.cut}, nil
 }
 
-func (s *CapacityNativeWorkerMemberStore) networkCurrentTx(ctx context.Context, tx *sql.Tx, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, permit uuid.UUID, f *nativeMemberNetworkPreflight, now time.Time) error {
+func (s *CapacityNativeWorkerMemberStore) networkCurrentTx(ctx context.Context, tx *sql.Tx, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, permit uuid.UUID, f *nativeMemberNetworkPreflight, _ time.Time) error {
 	st, e := s.acquire()
 	if e != nil {
 		return e
@@ -77,8 +77,9 @@ func (s *CapacityNativeWorkerMemberStore) networkCurrentTx(ctx context.Context, 
 	if nativeMemberCurrentFactsEnd(p, a, qualified).Before(originalEnd) {
 		return errNativeMember
 	}
-	if now, e = st.currentCutTx(ctx, tx, p, a, f.cut, originalEnd, nativeMemberCurrentFactsEnd(p, a, qualified)); e != nil {
-		return e
+	now, clockErr := st.currentCutTx(ctx, tx, p, a, f.cut, originalEnd, nativeMemberCurrentFactsEnd(p, a, qualified))
+	if clockErr != nil {
+		return clockErr
 	}
 	if st.currentFactsValidAt(p, a, f.Context, qualified, false, true, now) != nil || !nativeMemberEffectObserved(f.Context, f.Facts.Observation) {
 		return errNativeMember

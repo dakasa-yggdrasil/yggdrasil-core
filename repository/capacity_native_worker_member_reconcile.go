@@ -135,12 +135,13 @@ func (s *CapacityNativeWorkerMemberStore) Reconcile(ctx context.Context, in mode
 	if st.currentCutValid(a, qualified.cut, time.Now().UTC()) != nil || !nativeMemberCurrentObservationEnd(p, qualified).After(time.Now().UTC()) || capacity.NativeWorkerMemberCurrentObservationValid(p, a, r.Context, observed, qualified.cut.authority, time.Now().UTC()) != nil || st.verifyConfigz(ctx, r.Context, observed, time.Now().UTC()) != nil {
 		return out, errNativeMember
 	}
-	e = st.effect(ctx, id, func(tx *sql.Tx, p model.CapacityPolicySpec, actual model.CapacityNativeWorkerAttempt, current *nativeMemberRecord, now time.Time) error {
+	e = st.effect(ctx, id, func(tx *sql.Tx, p model.CapacityPolicySpec, actual model.CapacityNativeWorkerAttempt, current *nativeMemberRecord, _ time.Time) error {
 		if capacity.NativeWorkerMemberContextSHA(current.Context) != capacity.NativeWorkerMemberContextSHA(r.Context) {
 			return errNativeMember
 		}
-		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, nativeMemberCurrentObservationEnd(p, qualified)); e != nil {
-			return e
+		now, clockErr := st.currentCutTx(ctx, tx, p, actual, qualified.cut, nativeMemberCurrentObservationEnd(p, qualified))
+		if clockErr != nil {
+			return clockErr
 		}
 		if capacity.NativeWorkerMemberCurrentObservationValid(p, actual, current.Context, observed, qualified.cut.authority, now) != nil {
 			return errNativeMember
