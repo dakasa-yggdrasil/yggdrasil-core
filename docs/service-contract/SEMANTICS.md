@@ -113,18 +113,36 @@ SDK headers/bearers rather than treating them as stock identity. These standalon
 switch handlers are classified here, without adding fictitious mux/legacy
 intercept counts. Every body follows role/leaf/Source/scope checks. Member SDK
 selectors contain only `binding_name` and `permit_id`; read custody204 conveys
-no write or effective-config authority. The protected installer/read verifier
-is still a mandatory missing counterpart; declaration/marker/literal403 never
-qualifies current enforcement. No installed or paid-create claim follows.
+no write or effective-config authority. The optional protected installer now
+constructs the independent semantic verifier; declaration/marker/literal403
+never qualifies current enforcement. A source change does not install it or
+establish a paid-create claim.
 
 Native member authorization additionally requires a protected Go-only
-CurrentAuthority owner for the exact SDK cut. The consumer does not install a
-production verifier; nil/unbound/closed composition holds all nine authorization
+CurrentAuthority owner for the exact SDK cut. The protected file/SHA carrier may
+opt into the verifier; nil/unbound/closed composition holds all nine authorization
 lanes, including direct Facts/Observe recovery callers. Historical reads and
 original receiving do not depend on that fresh authority. Only a separately
 qualified installed owner can enable the private allocator response marker
 `native_worker_verified_current_fence_v1`; old reads omit it. No new REST route,
 integration capability, caller target or public authority field is introduced.
+
+The verifier performs only the fixed tuple-bound mTLS custody GET, outside SQL
+locks, and independently interprets the signed exact original set, owner facts,
+workload catalogs and every original clock. The private revision-aware read
+response additionally carries its exact protected approval-binding digest and
+original/current signed workload approval; old input bytes remain compatible.
+Final grants lock the same accepted catalog heads before the database clock.
+
+The shipped Cobra command `native-placement installation close|read|repin
+--config <protected-file>` is a local administrator surface, with pinned command
+identity and configuration digest in the protected environment. It initializes
+standalone SQL only, never Workers or recursive placement observation. CLOSE
+commits admission=false before bounded history reads. REPIN preserves the
+policy ID and pins the intended active NEW checksum while keeping admission
+closed; reopening requires the same ID/spec/checksum CAS after owner proof.
+These commands are distinct from the source census's three utility-script
+operation families; the complete source census includes the command file.
 
 The independently verified projection uses the existing ordered private fields
 objects, enforcement, legacy_controllers and observed_at. Its exact digest and

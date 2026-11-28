@@ -1276,6 +1276,20 @@ func (v *nativeMemberOwnerVerifier) step(id, step, consumer, host, key string) (
 			return nil, e
 		}
 	}
+	if step == "agent_migrate" {
+		matches := 0
+		for _, agent := range v.inventory.Enrollment.Agents {
+			if agent.ID == consumer {
+				matches++
+				if !nativeMemberOwnerAgentConfigurationUnchanged(before, after, agent.ConfigurationFile, agent.ConfigurationSHA256) {
+					return nil, errNativeMember
+				}
+			}
+		}
+		if matches != 1 {
+			return nil, errNativeMember
+		}
+	}
 	if step != "server_rotate" && before.PID == after.PID && before.StartTicks == after.StartTicks {
 		return nil, errNativeMember
 	}
@@ -2714,20 +2728,7 @@ func (v *nativeMemberOwnerVerifier) quiescence(id string) error {
 			return e
 		}
 		for _, pod := range pods {
-			owned := false
-			for _, owner := range pod.GetOwnerReferences() {
-				owned = owned || rs[string(owner.UID)]
-			}
-			selected := len(cfg.PodSelector) > 0
-			for key, value := range cfg.PodSelector {
-				selected = selected && pod.GetLabels()[key] == value
-			}
-			containers, _, _ := unstructured.NestedSlice(pod.Object, "spec", "containers")
-			image := false
-			for _, c := range containers {
-				image = image || nativeMemberInstallerMap(c)["image"] == ca.Image
-			}
-			if owned || selected || image {
+			if nativeMemberOwnerCurrentCAPod(pod, ca.Controller.Name, rs, cfg.PodSelector, ca.Image) {
 				return errNativeMember
 			}
 		}
@@ -2829,6 +2830,18 @@ func (v *nativeMemberOwnerVerifier) quiescence(id string) error {
 		}
 	}
 	return nil
+}
+
+// Current quiescence preserves the System reserved-name fence as well as
+// ownership/selector/image matches. Terminal/deleting Pods remain Pods.
+func nativeMemberOwnerCurrentCAPod(pod *unstructured.Unstructured, deployment string, rs map[string]bool, selector map[string]string, image string) bool {
+	return pod != nil && (strings.HasPrefix(pod.GetName(), deployment+"-") || nativeMemberOwnerCAPod(pod, rs, selector, image))
+}
+
+// Step B changes only the token file and restarts the existing agent. Both
+// process observations must retain the independently pinned configuration.
+func nativeMemberOwnerAgentConfigurationUnchanged(before, after nativeMemberOwnerEnrollmentProcessOriginal, configuration, configurationSHA string) bool {
+	return nativeMemberInstallerPath(configuration) && nativeMemberCustodySHA(configurationSHA) && before.ConfigurationFile == configuration && after.ConfigurationFile == configuration && before.ConfigurationSHA256 == configurationSHA && after.ConfigurationSHA256 == configurationSHA
 }
 
 func nativeMemberOwnerCAPod(pod *unstructured.Unstructured, rs map[string]bool, selector map[string]string, image string) bool {

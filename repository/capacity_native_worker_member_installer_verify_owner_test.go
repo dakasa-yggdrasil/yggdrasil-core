@@ -240,4 +240,55 @@ func TestNativeMemberInstallerOwnerRequiresSemanticUseAndCompleteTemplate(t *tes
 	if _, e := nativeMemberOwnerRBACPages([][]byte{[]byte(`{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"ClusterRoleList","metadata":{"resourceVersion":"rv"},"items":[null]}`)}, "ClusterRole"); e == nil {
 		t.Fatal("null RBAC item accepted")
 	}
+	t.Run("current-ca-reserved-name", func(t *testing.T) {
+		pod := func(name, phase string, deleting bool) *unstructured.Unstructured {
+			meta := map[string]any{"name": name, "namespace": "infra", "uid": "22222222-2222-4222-8222-222222222222", "resourceVersion": "rv", "labels": map[string]any{"foreign": "true"}}
+			if deleting {
+				meta["deletionTimestamp"] = "2026-11-28T00:00:00Z"
+			}
+			return &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": meta, "spec": map[string]any{"containers": []any{map[string]any{"image": "foreign-image"}}}, "status": map[string]any{"phase": phase}}}
+		}
+		if nativeMemberOwnerCurrentCAPod(pod("unrelated", "Pending", false), "ca", map[string]bool{}, map[string]string{"app": "ca"}, "ca-image") {
+			t.Fatal("unrelated Pod became a CA producer")
+		}
+		for _, state := range []struct {
+			phase    string
+			deleting bool
+		}{{"Pending", false}, {"Succeeded", false}, {"Failed", true}} {
+			if !nativeMemberOwnerCurrentCAPod(pod("ca-orphan", state.phase, state.deleting), "ca", map[string]bool{}, map[string]string{"app": "ca"}, "ca-image") {
+				t.Fatal("reserved CA Pod name disappeared with foreign image/labels or terminal/deleting state")
+			}
+		}
+	})
+	t.Run("agent-migrate-keeps-before-and-after-configuration", func(t *testing.T) {
+		configuration, digest := "/etc/rancher/k3s/config.yaml", strings.Repeat("a", 64)
+		before := nativeMemberOwnerEnrollmentProcessOriginal{PID: 20, StartTicks: 100, ConfigurationFile: configuration, ConfigurationSHA256: digest}
+		after := before
+		after.PID, after.StartTicks = 21, 200
+		if !nativeMemberOwnerAgentConfigurationUnchanged(before, after, configuration, digest) {
+			t.Fatal("token-only migration/restart refused unchanged pinned configuration")
+		}
+		for _, fault := range []string{"before-path", "after-path", "before-hash", "after-hash", "coherent-foreign-before-after"} {
+			t.Run(fault, func(t *testing.T) {
+				b, a := before, after
+				switch fault {
+				case "before-path":
+					b.ConfigurationFile = "/foreign/config.yaml"
+				case "after-path":
+					a.ConfigurationFile = "/foreign/config.yaml"
+				case "before-hash":
+					b.ConfigurationSHA256 = strings.Repeat("b", 64)
+				case "after-hash":
+					a.ConfigurationSHA256 = strings.Repeat("b", 64)
+				case "coherent-foreign-before-after":
+					b.ConfigurationFile, a.ConfigurationFile = "/foreign/config.yaml", "/foreign/config.yaml"
+					b.ConfigurationSHA256, a.ConfigurationSHA256 = strings.Repeat("b", 64), strings.Repeat("b", 64)
+				}
+				if nativeMemberOwnerAgentConfigurationUnchanged(b, a, configuration, digest) {
+					t.Fatal("Step B accepted a changed or unpinned before/after configuration")
+				}
+			})
+		}
+	})
+
 }
