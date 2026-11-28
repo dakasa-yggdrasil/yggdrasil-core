@@ -67,12 +67,8 @@ func (st *nativeMemberStoreState) collectFacts(ctx context.Context, a model.Capa
 	out.ValidUntil = nativeMemberEffectiveFactsEnd(p, a, out)
 	return out, nil
 }
-func (st *nativeMemberStoreState) validateAbsentFacts(ctx context.Context, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, c model.CapacityNativeWorkerMemberContext, f capacity.NativeWorkerMemberFacts, seed bool, now time.Time) error {
-	if f.Absence == nil || !nativeMemberPhysicalAbsent(*f.Absence) || !capacity.NativeWorkerAbortObservationValid(p, a, *f.Absence, now) || capacity.NativeWorkerMemberObservationValid(p, a, c, f.Observation, st.authority, now, seed) != nil || !nativeMemberEffectiveFactsEnd(p, a, f).After(now) {
-		return errNativeMember
-	}
-	fc, e := nativeMemberFenceContext(ctx, st.workers.Capacity.DB, st.policy, p, a)
-	if e != nil || !capacity.NativeWorkerMemberCurrentFenceValid(p, fc, f.Fence, st.authority, now) {
+func (st *nativeMemberStoreState) validateAbsentFacts(ctx context.Context, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, c model.CapacityNativeWorkerMemberContext, f capacity.NativeWorkerMemberFacts, cut nativeMemberCurrentCut, seed bool, now time.Time) error {
+	if f.Absence == nil || st.currentFactsValidAt(p, a, c, nativeMemberCurrentFacts{facts: f, cut: cut}, seed, false, now) != nil {
 		return errNativeMember
 	}
 	return nil

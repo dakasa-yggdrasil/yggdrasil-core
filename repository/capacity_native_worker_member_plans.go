@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
@@ -239,27 +238,15 @@ func nativeMemberBindFreeTx(ctx context.Context, tx *sql.Tx, p model.CapacityPol
 	return nil
 }
 
-func (st *nativeMemberStoreState) validateFacts(ctx context.Context, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, c model.CapacityNativeWorkerMemberContext, f capacity.NativeWorkerMemberFacts, seed bool, now time.Time) error {
+func (st *nativeMemberStoreState) validateFacts(ctx context.Context, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, c model.CapacityNativeWorkerMemberContext, f capacity.NativeWorkerMemberFacts, cut nativeMemberCurrentCut, seed bool, now time.Time) error {
 	if c.Action == "delete_node" || c.Action == "retire_registry" {
-		return st.validateAbsentFacts(ctx, p, a, c, f, seed, now)
+		return st.validateAbsentFacts(ctx, p, a, c, f, cut, seed, now)
 	}
-	if capacity.NativeWorkerMemberObservationValid(p, a, c, f.Observation, st.authority, now, seed) != nil || !capacity.NativeWorkerPlacementBootstrapValid(p, a, c, f.Bootstrap, st.authority, now) || !capacity.NativeWorkerMemberPhysicalFactValid(p, a, f.Physical, now) || !capacity.NativeWorkerMemberFactsValidUntil(p, a, f).After(now) {
+	if st.currentFactsValidAt(p, a, c, nativeMemberCurrentFacts{facts: f, cut: cut}, seed, false, now) != nil {
 		return errNativeMember
 	}
 	if e := st.verifyConfigz(ctx, c, f.Observation, now); e != nil {
 		return e
-	}
-	// Fence context is resolved from the original immutable creator selector. It
-	// remains read-only after birth and does not renew that creator permission.
-	var command []byte
-	var parent nativeWorkerCommandContext
-	if e := st.workers.Capacity.DB.QueryRowContext(ctx, `SELECT record FROM public.capacity_native_worker_command_contexts WHERE attempt_id=$1`, a.ID).Scan(&command); e != nil || json.Unmarshal(command, &parent) != nil {
-		return errNativeMember
-	}
-	b, pool := p.NativeWorkerLifecycleBinding.Members, p.NativeWorkerPoolBinding
-	fc := model.CapacityNativeWorkerAllocatorFenceContext{Schema: model.CapacityNativeWorkerAllocatorFenceContextSchema, CreatorPermitID: a.ID.String(), AttemptID: a.ID.String(), CoreSourceCommit: a.SourceCommit, Observer: capacity.NativeWorkerMemberEndpoint(b.AllocatorFenceReader, "observe_native_worker_allocator_fence"), PolicyID: a.PolicyID.String(), PolicyChecksum: a.PolicyChecksum, IntentGeneration: a.Generation, FencingToken: a.FencingToken, RealmUID: pool.RealmUID, PoolUID: pool.PoolUID, Owner: pool.Owner, Epoch: pool.ExpectedPoolEpoch, BootstrapPolicySHA256: b.BootstrapPolicySHA256, NotAfter: parent.ExpiresAt}
-	if !capacity.NativeWorkerMemberCurrentFenceValid(p, fc, f.Fence, st.authority, now) {
-		return errNativeMember
 	}
 	return nil
 }
@@ -287,16 +274,17 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 	if e != nil || pe != nil || seed.State != "preparing" {
 		return out, errNativeMember
 	}
-	facts, e := st.collectFacts(ctx, a, seed.Context)
+	qualified, e := st.currentFacts(ctx, a, seed.Context)
 	if e != nil || ctx.Err() != nil {
 		return out, errNativeMember
 	}
+	facts := qualified.facts
 	st, e = s.acquire()
 	if e != nil {
 		return out, e
 	}
 	defer st.mu.RUnlock()
-	if e = st.validateFacts(ctx, p, a, seed.Context, facts, true, time.Now().UTC()); e != nil {
+	if e = st.validateFacts(ctx, p, a, seed.Context, facts, qualified.cut, true, time.Now().UTC()); e != nil {
 		return out, e
 	}
 	e = st.effect(ctx, seedID, func(tx *sql.Tx, p model.CapacityPolicySpec, actual model.CapacityNativeWorkerAttempt, current *nativeMemberRecord, now time.Time) error {
@@ -326,6 +314,12 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil {
 			return e
 		}
+		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, current.Context.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified)); e != nil {
+			return e
+		}
+		if e = st.currentFactsValidAt(p, actual, current.Context, qualified, true, false, now); e != nil {
+			return e
+		}
 		c := current.Context
 		c.PermitID = uuid.NewString()
 		c.PlacementFenceSHA256 = nativeMemberDigest(facts.Fence)
@@ -352,7 +346,7 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 			c.RegistryResourceVersion = facts.Observation.Inventory.Phase.Registry.ResourceVersion
 			c.RegistrySHA256 = facts.Observation.Inventory.Phase.Registry.AnnotationSHA256
 		}
-		c.NotAfter = nativeMemberMin(c.NotAfter, nativeMemberEffectiveFactsEnd(p, actual, facts))
+		c.NotAfter = nativeMemberMin(c.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified))
 		if plan.Identity.Kind == "placement" {
 			c.NotAfter = nativeMemberMin(c.NotAfter, plan.Identity.ParentNotAfter)
 		}
@@ -364,6 +358,9 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		}
 		issued := nativeMemberRecord{Context: c, State: "issued", Revision: 1, SeedID: seedID, Facts: &facts}
 		if e = nativeMemberWriteTx(ctx, tx, st.policy, issued, true, now); e != nil {
+			return e
+		}
+		if e = st.sealCurrentCutTx(ctx, tx, actual, c, qualified.cut, "issue", now); e != nil {
 			return e
 		}
 		current.State = "no_effect"

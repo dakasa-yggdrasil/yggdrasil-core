@@ -15,6 +15,7 @@ type nativeMemberNetworkPreflight struct {
 	Context      model.CapacityNativeWorkerMemberContext
 	Facts        capacity.NativeWorkerMemberFacts
 	FenceContext model.CapacityNativeWorkerAllocatorFenceContext
+	cut          nativeMemberCurrentCut
 }
 
 func (s *CapacityNativeWorkerMemberStore) networkPreflight(ctx context.Context, a model.CapacityNativeWorkerAttempt) (*nativeMemberNetworkPreflight, error) {
@@ -34,10 +35,11 @@ func (s *CapacityNativeWorkerMemberStore) networkPreflight(ctx context.Context, 
 	if e != nil {
 		return nil, e
 	}
-	facts, e := st.collectFacts(ctx, a, r.Context)
+	qualified, e := st.currentFacts(ctx, a, r.Context)
 	if e != nil {
 		return nil, e
 	}
+	facts := qualified.facts
 	st, e = s.acquire()
 	if e != nil {
 		return nil, e
@@ -47,14 +49,14 @@ func (s *CapacityNativeWorkerMemberStore) networkPreflight(ctx context.Context, 
 	if e != nil {
 		return nil, e
 	}
-	fc, e := nativeMemberFenceContext(ctx, st.workers.Capacity.DB, st.policy, p, a)
-	if e != nil || st.sealed.Load() || facts.Absence == nil || !nativeMemberPhysicalAbsent(*facts.Absence) || !capacity.NativeWorkerAbortObservationValid(p, a, *facts.Absence, time.Now().UTC()) || capacity.NativeWorkerMemberCurrentObservationValid(p, a, r.Context, facts.Observation, st.authority, time.Now().UTC()) != nil || !nativeMemberEffectObserved(r.Context, facts.Observation) || !capacity.NativeWorkerMemberCurrentFenceValid(p, fc, facts.Fence, st.authority, time.Now().UTC()) || !nativeMemberEffectiveFactsEnd(p, a, facts).After(time.Now().UTC()) {
+	fc := qualified.cut.context
+	if st.sealed.Load() || facts.Absence == nil || st.currentFactsValidAt(p, a, r.Context, qualified, false, true, time.Now().UTC()) != nil || !nativeMemberEffectObserved(r.Context, facts.Observation) {
 		return nil, errNativeMember
 	}
-	return &nativeMemberNetworkPreflight{PlanID: plan, Context: r.Context, Facts: facts, FenceContext: fc}, nil
+	return &nativeMemberNetworkPreflight{PlanID: plan, Context: r.Context, Facts: facts, FenceContext: fc, cut: qualified.cut}, nil
 }
 
-func (s *CapacityNativeWorkerMemberStore) networkCurrentTx(ctx context.Context, tx *sql.Tx, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, permit uuid.UUID, f *nativeMemberNetworkPreflight, now time.Time) error {
+func (s *CapacityNativeWorkerMemberStore) networkCurrentTx(ctx context.Context, tx *sql.Tx, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, permit uuid.UUID, f *nativeMemberNetworkPreflight, _ time.Time) error {
 	st, e := s.acquire()
 	if e != nil {
 		return e
@@ -67,11 +69,23 @@ func (s *CapacityNativeWorkerMemberStore) networkCurrentTx(ctx context.Context, 
 	if e != nil || plan.State != "active" || plan.Identity.Mode != "never_admitted" || plan.Identity.Kind != "retirement" || plan.Identity.AttemptID != a.ID || plan.ProviderDispatchStartedAt == nil || plan.NetworkDispatchStartedAt == nil || plan.NetworkPermitID != permit || plan.PhysicalAbsence == nil || plan.NodeAbsence == nil {
 		return errNativeMember
 	}
-	if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil {
+	qualified := nativeMemberCurrentFacts{facts: f.Facts, cut: f.cut}
+	var originalEnd time.Time
+	if e = tx.QueryRowContext(ctx, `SELECT expires_at FROM public.capacity_native_worker_network_permits WHERE id=$1 AND attempt_id=$2 AND policy_id=$3 AND namespace=$4`, permit, a.ID, st.policy.ID, st.policy.Metadata.Namespace).Scan(&originalEnd); e != nil {
 		return e
 	}
-	if !nativeMemberPhysicalAbsent(*f.Facts.Absence) || !capacity.NativeWorkerAbortObservationValid(p, a, *f.Facts.Absence, now) || capacity.NativeWorkerMemberCurrentObservationValid(p, a, f.Context, f.Facts.Observation, st.authority, now) != nil || !nativeMemberEffectObserved(f.Context, f.Facts.Observation) || !capacity.NativeWorkerMemberCurrentFenceValid(p, f.FenceContext, f.Facts.Fence, st.authority, now) || !nativeMemberEffectiveFactsEnd(p, a, f.Facts).After(now) {
+	if nativeMemberCurrentFactsEnd(p, a, qualified).Before(originalEnd) {
 		return errNativeMember
+	}
+	now, clockErr := st.currentCutTx(ctx, tx, p, a, f.cut, originalEnd, nativeMemberCurrentFactsEnd(p, a, qualified))
+	if clockErr != nil {
+		return clockErr
+	}
+	if st.currentFactsValidAt(p, a, f.Context, qualified, false, true, now) != nil || !nativeMemberEffectObserved(f.Context, f.Facts.Observation) {
+		return errNativeMember
+	}
+	if e = st.sealCurrentCutTx(ctx, tx, a, f.Context, f.cut, "network_redeem", now); e != nil {
+		return e
 	}
 	return nil
 }

@@ -68,16 +68,17 @@ func (s *CapacityNativeWorkerMemberStore) Redeem(ctx context.Context, in model.C
 	if e != nil || pe != nil || !nativeMemberCaller(r.Context, caller, true) || r.State != "issued" || r.DispatchStartedAt == nil {
 		return empty, errNativeMember
 	}
-	facts, e := st.collectFacts(ctx, a, r.Context)
+	qualified, e := st.currentFacts(ctx, a, r.Context)
 	if e != nil || ctx.Err() != nil {
 		return empty, errNativeMember
 	}
+	facts := qualified.facts
 	st, e = s.acquire()
 	if e != nil {
 		return empty, e
 	}
 	defer st.mu.RUnlock()
-	if e = st.validateFacts(ctx, p, a, r.Context, facts, false, time.Now().UTC()); e != nil {
+	if e = st.validateFacts(ctx, p, a, r.Context, facts, qualified.cut, false, time.Now().UTC()); e != nil {
 		return empty, e
 	}
 	random := make([]byte, 32)
@@ -98,8 +99,14 @@ func (s *CapacityNativeWorkerMemberStore) Redeem(ctx context.Context, in model.C
 		if e := st.grantCurrentTx(ctx, tx, p, actual, *current, now); e != nil {
 			return e
 		}
-		if e := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || !current.Context.NotAfter.After(now) || !nativeMemberEffectiveFactsEnd(p, actual, facts).After(now) {
+		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, current.Context.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified)); e != nil {
 			return errNativeMember
+		}
+		if e = st.currentFactsValidAt(p, actual, current.Context, qualified, false, false, now); e != nil {
+			return e
+		}
+		if e = st.sealCurrentCutTx(ctx, tx, actual, current.Context, qualified.cut, "redeem", now); e != nil {
+			return e
 		}
 		current.State = "redeemed"
 		current.SettlementTokenSHA256 = tokenSHA

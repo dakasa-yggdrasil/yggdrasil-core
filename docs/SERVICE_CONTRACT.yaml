@@ -13,7 +13,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "parameterized_destination_families",
-      "sha256": "e9aaaf6e20f52f6a4eac1e877e03b9a05b60f80c24df147cb2fea971ef843044"
+      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
     }
   ],
   "consumes": [
@@ -25,7 +25,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "http_inbound_protocols_and_auth",
-      "sha256": "e9aaaf6e20f52f6a4eac1e877e03b9a05b60f80c24df147cb2fea971ef843044"
+      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
     },
     {
       "evidence": "go.mod",
@@ -123,19 +123,19 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_probe_resource_private_mtls_callbacks",
-      "sha256": "e9aaaf6e20f52f6a4eac1e877e03b9a05b60f80c24df147cb2fea971ef843044"
+      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
     },
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_member_private_mtls_and_stock_bind_callbacks",
-      "sha256": "e9aaaf6e20f52f6a4eac1e877e03b9a05b60f80c24df147cb2fea971ef843044"
+      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
     }
   ],
   "produces": [
     {
       "evidence": "docs/service-contract/source/event-emissions.json",
       "id": "transactional_event_emission_sites",
-      "sha256": "f8c7078873ad7e18071b1f23b6e27b6c0dbce6359a46023b6e37da12c3f6df16"
+      "sha256": "1aaf3311a91ecc4c71fcfc96f3e76b078c17358372233e56b0e3b72d3071668c"
     },
     {
       "evidence": "docs/service-contract/source/event-schemas.json",
@@ -159,7 +159,7 @@
   "source_inventory": {
     "evidence": "docs/service-contract/source/sources.json",
     "id": "complete_runtime_source_census",
-    "sha256": "03273aaf79abbbe165651900ad9074dc988fa3d693ab6e034b6b49225b759575"
+    "sha256": "c98d7d199c4943b1fd1a2cab5c516ee0e0fa6d2074eb7bad5aa888966e28f5a2"
   },
   "unresolved": []
 }

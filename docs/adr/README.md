@@ -199,3 +199,4 @@ NEW ADR that supersedes the old one; never edit an Accepted ADR's Decision.
 - [ADR-0150: Qualify Native readiness with one owned finite probe run](0150-qualify-native-readiness-with-one-owned-finite-probe-run.md)
 
 | [0151](0151-bind-native-placement-and-member-retirement-to-one-effect-permits.md) | Bind Native placement and member retirement to one-effect permits | Proposed | 2026-11-28 | Core Native placement and member retirement |
+| [0152](0152-consume-independently-verified-current-native-authority.md) | Consume independently verified current Native authority | Proposed | 2026-11-28 | Core Native current-authority consumption and private transaction seals |

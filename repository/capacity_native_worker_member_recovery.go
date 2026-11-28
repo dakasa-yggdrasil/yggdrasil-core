@@ -157,8 +157,8 @@ func (s *CapacityNativeWorkerMemberStore) Recover(ctx context.Context, workflow 
 			if e != nil {
 				return out, e
 			}
-			if len(f.Observation.Pods) != 0 {
-				pods := append([]model.CapacityNativeWorkerMemberPodFact(nil), f.Observation.Pods...)
+			if len(f.facts.Observation.Pods) != 0 {
+				pods := append([]model.CapacityNativeWorkerMemberPodFact(nil), f.facts.Observation.Pods...)
 				sort.Slice(pods, func(i, j int) bool { return pods[i].Identity.UID < pods[j].Identity.UID })
 				seed, e := s.nextRetirementSeed(ctx, planID, "evict_pod", &pods[0].Identity)
 				if e != nil {
@@ -189,13 +189,18 @@ func (s *CapacityNativeWorkerMemberStore) Recover(ctx context.Context, workflow 
 				}
 				prepare := st.prepareProvider
 				st.mu.RUnlock()
-				bounded, cancel := context.WithDeadline(ctx, permit.ExpiresAt)
+				p, pe := parseCapacityPolicy(policy)
+				if pe != nil {
+					return out, pe
+				}
+				end := nativeMemberMin(permit.ExpiresAt, nativeMemberCurrentFactsEnd(p, a, f))
+				bounded, cancel := context.WithDeadline(ctx, end)
 				defer cancel()
 				send, e := prepare(bounded, a, permit)
 				if e != nil {
 					return out, e
 				}
-				claimed, e := s.claimRetirementRPC(ctx, planID, "provider", permit.PermitID, permit.ExpiresAt)
+				claimed, e := s.claimRetirementRPC(ctx, planID, "provider", permit.PermitID, end, f)
 				if e != nil {
 					return out, e
 				}
@@ -227,7 +232,7 @@ func (s *CapacityNativeWorkerMemberStore) Recover(ctx context.Context, workflow 
 	if r.Context.Action != "retire_registry" {
 		return out, errNativeMember
 	}
-	if e = s.removeRetirementNetwork(ctx, planID, a); e != nil {
+	if e = s.removeRetirementNetwork(ctx, planID, a, r.Context); e != nil {
 		return out, e
 	}
 	if e = s.finishRetirement(ctx, planID, r); e != nil {
@@ -237,8 +242,8 @@ func (s *CapacityNativeWorkerMemberStore) Recover(ctx context.Context, workflow 
 	return out, nil
 }
 
-func (s *CapacityNativeWorkerMemberStore) retirementCurrent(ctx context.Context, a model.CapacityNativeWorkerAttempt, plan uuid.UUID) (capacity.NativeWorkerMemberFacts, error) {
-	var out capacity.NativeWorkerMemberFacts
+func (s *CapacityNativeWorkerMemberStore) retirementCurrent(ctx context.Context, a model.CapacityNativeWorkerAttempt, plan uuid.UUID) (nativeMemberCurrentFacts, error) {
+	var out nativeMemberCurrentFacts
 	st, e := s.acquire()
 	if e != nil {
 		return out, e
@@ -250,9 +255,8 @@ func (s *CapacityNativeWorkerMemberStore) retirementCurrent(ctx context.Context,
 		st.mu.RUnlock()
 		return out, errNativeMember
 	}
-	runtime := st.runtime
 	st.mu.RUnlock()
-	out, e = runtime.Facts(ctx, a, cordon.Context)
+	out, e = st.currentFacts(ctx, a, cordon.Context)
 	if e != nil {
 		return out, e
 	}
@@ -265,16 +269,16 @@ func (s *CapacityNativeWorkerMemberStore) retirementCurrent(ctx context.Context,
 	if e != nil {
 		return out, e
 	}
-	if e = st.validateCurrentLiveFacts(ctx, p, a, cordon.Context, out, time.Now().UTC()); e != nil {
+	if e = st.validateCurrentLiveFacts(ctx, p, a, cordon.Context, out.facts, out.cut, time.Now().UTC()); e != nil {
 		return out, e
 	}
-	if len(out.Observation.Inventory.Phase.Candidates) != 1 || !out.Observation.Inventory.Phase.Candidates[0].Unschedulable {
+	if len(out.facts.Observation.Inventory.Phase.Candidates) != 1 || !out.facts.Observation.Inventory.Phase.Candidates[0].Unschedulable {
 		return out, errNativeMember
 	}
 	return out, nil
 }
 
-func (s *CapacityNativeWorkerMemberStore) claimRetirementRPC(ctx context.Context, planID uuid.UUID, kind string, id uuid.UUID, end time.Time) (bool, error) {
+func (s *CapacityNativeWorkerMemberStore) claimRetirementRPC(ctx context.Context, planID uuid.UUID, kind string, id uuid.UUID, end time.Time, current nativeMemberCurrentFacts) (bool, error) {
 	st, e := s.acquire()
 	if e != nil {
 		return false, e
@@ -300,7 +304,13 @@ func (s *CapacityNativeWorkerMemberStore) claimRetirementRPC(ctx context.Context
 		if e = st.parentCurrentTx(ctx, tx, p, a, "retirement", now); e != nil {
 			return e
 		}
-		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || !end.After(now) {
+		if now, e = st.currentCutTx(ctx, tx, p, a, current.cut, end, nativeMemberCurrentFactsEnd(p, a, current)); e != nil {
+			return errNativeMember
+		}
+		if e = st.currentFactsValidAt(p, a, current.context, current, false, true, now); e != nil {
+			return e
+		}
+		if kind == "provider" && len(current.facts.Observation.Pods) != 0 {
 			return errNativeMember
 		}
 		switch kind {
@@ -327,6 +337,9 @@ func (s *CapacityNativeWorkerMemberStore) claimRetirementRPC(ctx context.Context
 		}
 		plan.Revision++
 		if e = nativeMemberPlanWriteTx(ctx, tx, st.policy, plan, false, now); e != nil {
+			return e
+		}
+		if e = st.sealCurrentCutTx(ctx, tx, a, current.context, current.cut, "recovery", now); e != nil {
 			return e
 		}
 		claimed = true

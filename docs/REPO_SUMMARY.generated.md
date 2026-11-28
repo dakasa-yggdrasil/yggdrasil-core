@@ -1,10 +1,10 @@
 # Repo Summary (generated)
 
-_Generated from HEAD at: 2026-11-28T10:09:45-03:00_
+_Generated from HEAD at: 2026-11-28T13:59:40-03:00_
 
 ## Languages
 
-- `.go`: 1906 files
+- `.go`: 1910 files
 - `.json`: 265 files
 - `.py`: 219 files
 - `.sql`: 124 files
@@ -24,15 +24,15 @@ _Generated from HEAD at: 2026-11-28T10:09:45-03:00_
 
 ## Top Directories by File Count
 
-- repository: 539 files (7663.3 KB)
+- repository: 543 files (7742.2 KB)
 - controllers/httpapi: 286 files (2941.3 KB)
 - controllers/message: 236 files (1998.5 KB)
 - internal/capacity: 213 files (2192.4 KB)
 - db/migrations: 120 files (1698.6 KB)
-- model: 119 files (654.3 KB)
+- model: 119 files (654.6 KB)
 - manifest: 70 files (407.6 KB)
 - ops/network-guardian/tests: 67 files (1413.4 KB)
-- addons: 63 files (412.1 KB)
+- addons: 63 files (412.3 KB)
 - internal/capacitynativeqemu: 47 files (308.6 KB)
 - ops/network-guardian/rollout: 40 files (2647.0 KB)
 - cmd/native-guest-lifecycle-fixture: 29 files (268.5 KB)

@@ -1,69 +1,83 @@
 # Documentation freshness
 
-verified_at_commit: 805a07770da045f50b65c1b9f7dbe2993c048771
-verified_diff_sha256: c03a3e9eb9282d9c048de43073214835bf9abb870d3dbcc2a288d53aca63b392
+verified_at_commit: ec858fef72a780c0cff3ed7c74cf71c70c2b0b1e
+verified_diff_sha256: 7cacd67de89262c30a163ac44390eb3a67ef026826cc69da5b2d7414502b792e
 reconciler_schema: 1
 
-Reviewed the optional Native placement and never-admitted member retirement
-Source against freshly fetched Main d1b9ea3019e0a03d31335d31dc7a8baaadaf3601.
-The original82-file Source and eight-path first-CI successor are retained by
-ancestry with a ten-path style/fixture successor. The complete source census has1027 records,30 additions and zero
-omitted parent sources; all29 contract
-references match current evidence. Standalone member mTLS and official stock
-scheduler handlers are classified explicitly without fictitious mux counts.
+Reviewed the independently verified current Native authority consumer against
+actual fetched Main75a71b79a75bf049598e18521bb6cd32c0aa17cf. The thirty-path
+Source includes the accepted eighteen-product partition, six unit roots, the
+receiving fixture adaptation, nine documentation/evidence paths and three new
+PostgreSQL roots. The only formatter successor removes one final blank line
+from the new Proposed ADR0152; all product and PG bytes remain reviewed.
 
-The composition uses separate principals, a realm-wide PodUID barrier, opaque
-Lease/RV identities, immutable one-send dispatch and encrypted private originals.
-Mandatory guards are in the actual Network.Redeem path and its locked transaction.
-Sealing is nonblocking. Local HTTP cancellation is not remote original EOF:
-finite private custody joins retain receiving, keys and lower dependencies when
-an expected original is missing, incomplete, uncertain or unreadable. The bounded
-history scan is not a scale qualification. Complete provider framing is not
-acceptance, billing or absence. Only composed closure uses the unchanged Abort
-settled predicate for the final Attempt/IPAM/member-destroyed transaction.
+All nine member lanes require one privately owned, current cut. Original
+context, immutable rights and min-ALL original clocks are never renewed by a
+new observation or a database reload. Private AEAD seals append in the same
+transaction and reopen the exact retained SeedID/cut without a latest lookup or
+WAN call under database locks. Phase Redeem rechecks the same cut after its
+final integration manifest locks and then checks the database clock. Runtime
+Stop cancels and joins borrowed resolution without closing the borrowed owner.
+Historical receiving custody and existing SDK/guest/workload scope and image
+expectations retain their contracts.
 
-The installer original verifier/read port is still absent. Literal Authority,
-Source markers and copied403 canaries do not qualify enforcement. This default-off
-Source cannot enable paid creation, admitted retirement, Node-less member cleanup
-or profile handoff without their real counterparts. It changes no production
-installation or existing Abort wire.
+The real independently qualified semantic authority factory remains absent.
+The actual addon passes nil, and all current-authority operations remain HOLD.
+The private readiness marker, an SDK projection or copied canaries cannot
+install or qualify that missing verifier. No operational installer, paid
+creation, provider effect or runtime adoption is claimed. Approved revision
+catalogs and remaining operational counterparts are outside this Source slice.
 
-The CI-only authored inventory has48 selected roots:40 unit,6 PostgreSQL roots
-on each of versions16 and17, and2 clean-Source real TLS ownership roots. The
-receiving PostgreSQL/TLS fixtures exercise actual store custody with synthetic
-SDK/allocator facts; ownership fixtures declare lower dependency spies. Neither
-is a live installer, complete constructor, cloud or cluster qualification. No
-local tests, build, lint, vet, SQL or cloud execution occurred. Current-head CI
-must still compile and qualify all selected and inherited required checks.
+The complete source census has1029 records,1027 retained plus two new product
+files, with59 HTTP egress records,73 public event records and29 actual evidence
+references. The existing settlement event only moves its Source line; its event,
+type and argument hash remain unchanged. No inventory generator or checker was
+changed. Source and documentation peers closed one phase-lock clock finding and
+one bounded test-cleanup finding without weakening their acceptance criteria.
 
-The installed CLI actually generated this schema-one plan and completed ai all
-with exit0. Its retained SHA256 is
+CI-only fixtures use real PostgreSQL parent/command/Attempt records and actual
+Phase Redeem, but semantic facts, provider/SDK and factory vectors remain
+explicitly synthetic. The three new PG roots qualify same-cut helper reload,
+original lifetime caps and a real manifest-lock waiter with a fresh positive
+control. Nine lane seals are not nine orchestration effects. Authored inventory
+is57 distinct roots:46 unit,2 ownership and9 PG roots, with the PostgreSQL16/17
+matrix yielding66 intended executions. These are intended checks, not CI passes.
+No local test, compiler, build, lint, vet, SQL, cloud or provider execution ran.
+
+The installed CLI actually generated the schema-one content-addressed Source
+plan and completed ai all with exit0. Its exact SHA256 is
 d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7;
-version reports dev(none), buildvcs revision2cb49685 withmodified=true. Generated
-context reports this actual Source with dirty=true; that original tool output
-is retained without relabeling it as a clean release binary. Only the two
-normal generated outputs and this explicit stamp form the metadata commit.
-A draft PR is Source review and CI, with no runtime adoption or merge authority.
+version reports dakasa dev (none). These are the same retained installed
+development/modified bytes, not a clean released CLI. Generated context reports
+this actual Source with dirty=true; that original generated output is retained.
+Only the two normal generated outputs and this stamp form the metadata commit.
+Current-head mandatory CI remains required; Root alone merges or adopts.
 
-The original PR209 headabe4 remains failed and its API-verified original ZIPs
-and logs are retained. Repository compilation found two unused imports and one
-string/UUID fixture mismatch; separately executed member and Guest roots exposed
-an incoherent registry/useful-capacity fixture and a foreign-CA signer mismatch.
-Service-doctor also found the stale source_inventory object ref omitted by an
-array-only ref update. The reviewed successor changes only these causes and the
-two regenerated source facts, preserving the1027 key set, runtime criteria and
-all48 selected root names. No missing execution is reported as pass. Actual
-current-head CI remains mandatory.
+The first PR210 headdfc1e17e and its actual CI failures are retained. Repository
+compilation stopped on one unused encoding/json import in member_plans.go;
+PostgreSQL16/17 roots did not execute and ownership was skipped after the unit
+build failure. The accepted four-path successor removes only that import,
+regenerates the existing source census and updates its actual evidence hash.
+The key set remains1029 with no additions or drops; only the plans file fact
+changes, while59 egress and73 events remain byte-exact. No test, authorization,
+expiry, schema, checker or generator criterion changed. Current successor CI
+must execute the intended roots; the missing first-head runs are not passes.
 
-The second original head053abd is also retained. Readiness originals demonstrate
-44 unit,2 ownership and10 PostgreSQL roots per version passing on that exact
-head; this does not replace current-head CI. Members executed40 unit roots with
-38 passing and two direct-redeem fixture failures, plus all6 PostgreSQL roots
-passing on each version. Its ownership stage did not execute after unit failure.
-The real linter reported ten expression/style findings. The reviewed ten-path
-successor changes only equivalent selector/switch/absence forms, preserves the
-official untagged stock input fixture, and fixes the actual scripted read order
-and wrapped authentication error in the two denial tests. Four derived source
-facts and their evidence pins are refreshed; keys, roles, guards and selected
-root names remain unchanged. No executed failure or missing ownership check is
-reported as success. Current full PR qualification remains required.
+The second headbc0105e4 compiled and its46 member unit plus2 real ownership
+roots passed in retained original CI. Each PostgreSQL version executed all9
+roots:6 old roots passed and3 new roots failed when the SQL-only fixture's zero
+Phase arrays serialized as null through the existing nonnull decoder. The
+accepted test-only successor initializes only those two arrays and verifies the
+actual Facts JSON round trip before persistence, retaining Complete=false and
+all expiry, lock-wait, positive-control and AEAD assertions. This adds no API,
+canary, installed verifier or completeness fact.
+
+The real linter separately found two incoming clock arguments overwritten
+before use. The accepted equivalent Source successor retains the same function
+types, callers, check order and currentCutTx arguments after final locks; the
+only local clock used comes from that same final database-clock result. The
+two real source facts and index hash are regenerated with the unchanged
+non-test generator. All1029 keys,59 egress records,73 public events and29
+contract references remain intact. Both original failed CI sets are preserved.
+Current-head CI must qualify all intended executions; no missing or failed
+check is relabeled as success. The real authority factory remains nil/HOLD.

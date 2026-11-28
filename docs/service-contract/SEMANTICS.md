@@ -117,6 +117,26 @@ no write or effective-config authority. The protected installer/read verifier
 is still a mandatory missing counterpart; declaration/marker/literal403 never
 qualifies current enforcement. No installed or paid-create claim follows.
 
+Native member authorization additionally requires a protected Go-only
+CurrentAuthority owner for the exact SDK cut. The consumer does not install a
+production verifier; nil/unbound/closed composition holds all nine authorization
+lanes, including direct Facts/Observe recovery callers. Historical reads and
+original receiving do not depend on that fresh authority. Only a separately
+qualified installed owner can enable the private allocator response marker
+`native_worker_verified_current_fence_v1`; old reads omit it. No new REST route,
+integration capability, caller target or public authority field is introduced.
+
+The independently verified projection uses the existing ordered private fields
+objects, enforcement, legacy_controllers and observed_at. Its exact digest and
+original context/Source/scope/epoch/custody reference follow one owned cut into
+the final locked DB-policy/clock check; no WAN call or latest reread runs there.
+AEAD seals are private append-only Members events in that same transaction,
+separate from public event emission and raw-original receiving families. Phase
+preflight JSON retains its four existing fields and reloads the same retained
+seal after the final integration locks. Minimum validity includes every original
+fact; outer timestamps cannot renew it. Existing immutable Abort/network expiry,
+guest expectations, workload image/lineage and SDK whole-scope stay unchanged.
+
 The `httpapi.New` pipeline is logging, request cache, `requireAuthenticatedConsoleAPIs`, CSRF and the mux. The authentication owner decides directory machine claims first, followed by original host-factory credentials/routes, Guest credentials/routes, original canary claims and capacity mutation credentials/routes. Ambiguous Directory claims and Directory requests that also claim a host, Guest, canary or capacity identity are rejected with synchronous audit. Recognized expired/revoked or malformed dedicated credentials remain in their own rejecting branches; they cannot use a browser cookie or a workflow token to acquire another authority.
 
 The ordinary gate uses `requiresAuthenticatedConsoleRequest`, its exact administration mutation map and `requiresAuthenticatedConsoleAPI` prefix map. It authorizes event writers only on the exact event publication/authorization routes; auth-admin credentials on their administration mutations; deploy credentials on deploy/bootstrap/install routes; and workflow credentials on dispatch/poll routes. It can then resolve an opt-in same-issuer/audience JWT or an opaque session, including the source's phone/MFA/password checks. The route-level `requireOpsPermissionFunc`/`guard` wrappers and handler-owned authorization remain additive. The source records describe current behavior; an unwrapped route is not a declaration that it is anonymous, since some routes authenticate in-handler.

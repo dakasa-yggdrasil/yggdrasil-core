@@ -123,6 +123,10 @@ func (s *CapacityNativeWorkerMemberStore) ReadAllocatorFence(ctx context.Context
 		return out, errNativeMember
 	}
 	out = model.CapacityNativeWorkerAllocatorFenceRead{Schema: model.CapacityNativeWorkerAllocatorFenceReadSchema, BindingName: caller.Binding.Name, Context: model.CapacityNativeWorkerAllocatorFenceContext{Schema: model.CapacityNativeWorkerAllocatorFenceContextSchema, CreatorPermitID: id.String(), AttemptID: id.String(), CoreSourceCommit: a.SourceCommit, Observer: capacity.NativeWorkerMemberEndpoint(b.AllocatorFenceReader, "observe_native_worker_allocator_fence"), PolicyID: a.PolicyID.String(), PolicyChecksum: a.PolicyChecksum, IntentGeneration: a.Generation, FencingToken: a.FencingToken, RealmUID: pool.RealmUID, PoolUID: pool.PoolUID, Owner: pool.Owner, Epoch: pool.ExpectedPoolEpoch, BootstrapPolicySHA256: b.BootstrapPolicySHA256, NotAfter: c.ExpiresAt}}
+	owner := nativeMemberRuntimeAuthorityOwner(st.runtime)
+	if owner.usable() && owner.systemSource == st.authority.SystemSourceCommit && st.runtime.CurrentAuthorityProtocol() == model.CapacityNativeWorkerVerifiedCurrentFenceProtocol {
+		out.AuthorityProtocol = model.CapacityNativeWorkerVerifiedCurrentFenceProtocol
+	}
 	return out, nil
 }
 
