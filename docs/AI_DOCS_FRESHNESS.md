@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: 31310ed42add013af022ba85e445756f4196b2b9
-verified_diff_sha256: 8d5601507c3e3a5b256015b72919473fafa3996132e168ef97953db440516155
+verified_at_commit: 05dad145bda87e456993a29dbb654c7353f267b8
+verified_diff_sha256: ea6d127a2eada6f450a3ec3875f92c70c747123a510d87cb9e5eaa0118378d33
 reconciler_schema: 1
 
 Reviewed the independently verified current Native authority consumer against
@@ -52,3 +52,13 @@ development/modified bytes, not a clean released CLI. Generated context reports
 this actual Source with dirty=true; that original generated output is retained.
 Only the two normal generated outputs and this stamp form the metadata commit.
 Current-head mandatory CI remains required; Root alone merges or adopts.
+
+The first PR210 headdfc1e17e and its actual CI failures are retained. Repository
+compilation stopped on one unused encoding/json import in member_plans.go;
+PostgreSQL16/17 roots did not execute and ownership was skipped after the unit
+build failure. The accepted four-path successor removes only that import,
+regenerates the existing source census and updates its actual evidence hash.
+The key set remains1029 with no additions or drops; only the plans file fact
+changes, while59 egress and73 events remain byte-exact. No test, authorization,
+expiry, schema, checker or generator criterion changed. Current successor CI
+must execute the intended roots; the missing first-head runs are not passes.
