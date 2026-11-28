@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: 05dad145bda87e456993a29dbb654c7353f267b8
-verified_diff_sha256: ea6d127a2eada6f450a3ec3875f92c70c747123a510d87cb9e5eaa0118378d33
+verified_at_commit: ec858fef72a780c0cff3ed7c74cf71c70c2b0b1e
+verified_diff_sha256: 7cacd67de89262c30a163ac44390eb3a67ef026826cc69da5b2d7414502b792e
 reconciler_schema: 1
 
 Reviewed the independently verified current Native authority consumer against
@@ -62,3 +62,22 @@ The key set remains1029 with no additions or drops; only the plans file fact
 changes, while59 egress and73 events remain byte-exact. No test, authorization,
 expiry, schema, checker or generator criterion changed. Current successor CI
 must execute the intended roots; the missing first-head runs are not passes.
+
+The second headbc0105e4 compiled and its46 member unit plus2 real ownership
+roots passed in retained original CI. Each PostgreSQL version executed all9
+roots:6 old roots passed and3 new roots failed when the SQL-only fixture's zero
+Phase arrays serialized as null through the existing nonnull decoder. The
+accepted test-only successor initializes only those two arrays and verifies the
+actual Facts JSON round trip before persistence, retaining Complete=false and
+all expiry, lock-wait, positive-control and AEAD assertions. This adds no API,
+canary, installed verifier or completeness fact.
+
+The real linter separately found two incoming clock arguments overwritten
+before use. The accepted equivalent Source successor retains the same function
+types, callers, check order and currentCutTx arguments after final locks; the
+only local clock used comes from that same final database-clock result. The
+two real source facts and index hash are regenerated with the unchanged
+non-test generator. All1029 keys,59 egress records,73 public events and29
+contract references remain intact. Both original failed CI sets are preserved.
+Current-head CI must qualify all intended executions; no missing or failed
+check is relabeled as success. The real authority factory remains nil/HOLD.
