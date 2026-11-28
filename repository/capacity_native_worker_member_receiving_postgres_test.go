@@ -270,11 +270,12 @@ func nativeMemberReceivingPGFixture(t *testing.T) nativeMemberReceivingPG {
 		},
 		BeforeRedeem: func(t *testing.T, f marketRepositoryFixture, workers *CapacityNativeWorkerStore, a model.CapacityNativeWorkerAttempt) {
 			now := time.Now().UTC()
-			authority := capacity.NativeWorkerMemberAuthority{FenceObjects: []model.CapacityNativeWorkerFenceObject{{APIVersion: "scheduling.k8s.io/v1", Kind: "PriorityClass", Name: "dakasa-native-placement-workloads", UID: uuid.NewString(), ResourceVersion: "ci-synthetic-1", PublicContentSHA256: strings.Repeat("e", 64)}}, LegacyControllers: []model.CapacityNativeWorkerLegacyController{}}
+			authority := capacity.NativeWorkerMemberAuthority{SystemSourceCommit: strings.Repeat("9", 40), FenceObjects: []model.CapacityNativeWorkerFenceObject{{APIVersion: "scheduling.k8s.io/v1", Kind: "PriorityClass", Name: "dakasa-native-placement-workloads", UID: uuid.NewString(), ResourceVersion: "ci-synthetic-1", PublicContentSHA256: strings.Repeat("e", 64)}}, LegacyControllers: []model.CapacityNativeWorkerLegacyController{}}
 			for _, operation := range []string{"bind", "node_assignment", "pod_delete", "eviction"} {
 				authority.Enforcement = append(authority.Enforcement, model.CapacityNativeWorkerFenceEnforcement{APIServerID: "ci-synthetic-api", PolicyUID: uuid.NewString(), Operation: operation, ObservedAt: now, HTTPStatus: 403, Reason: "explicit synthetic fixture, not a live VAP canary"})
 			}
 			runtime := &nativeMemberReceivingRuntime{db: f.db, policy: f.policy, spec: f.p, authority: authority}
+			runtime.current = nativeMemberSyntheticCurrentPort(f.policy, f.p, authority, func() nativeMemberFenceProjection { return runtime.projection })
 			var err error
 			store, err = newCapacityNativeWorkerMemberStore(NativeWorkerMemberStoreConfig{Workers: *workers, Policy: f.policy, Runtime: runtime, Authority: authority, Key: key, Enabled: true, ScopeSHA256: strings.Repeat("f", 64)}, f.p.NativeWorkerLifecycleBinding.SourceCommit)
 			if err != nil {
@@ -360,10 +361,12 @@ func (f nativeMemberReceivingPG) row(t *testing.T, action string, exposed bool, 
 }
 
 type nativeMemberReceivingRuntime struct {
-	db        *sql.DB
-	policy    model.Manifest
-	spec      model.CapacityPolicySpec
-	authority capacity.NativeWorkerMemberAuthority
+	current    *NativeWorkerMemberCurrentAuthority
+	projection nativeMemberFenceProjection
+	db         *sql.DB
+	policy     model.Manifest
+	spec       model.CapacityPolicySpec
+	authority  capacity.NativeWorkerMemberAuthority
 }
 
 func (s *nativeMemberReceivingRuntime) SourceCommit() string {
@@ -375,7 +378,23 @@ func (s *nativeMemberReceivingRuntime) AllocatorFence(ctx context.Context, a mod
 		return c, model.CapacityNativeWorkerAllocatorFenceObservation{}, err
 	}
 	o := model.CapacityNativeWorkerAllocatorFenceObservation{Schema: model.CapacityNativeWorkerAllocatorFenceObservationSchema, BindingName: c.Observer.BindingName, CreatorPermitID: c.CreatorPermitID, SourceCommit: c.Observer.SourceCommit, ScopeSHA256: c.Observer.ScopeSHA256, Adapter: c.Observer.Adapter, ContextSHA256: nativeMemberDigest(c), ObservedAt: time.Now().UTC(), Objects: s.authority.FenceObjects, Enforcement: s.authority.Enforcement, LegacyControllers: s.authority.LegacyControllers, ProducerInventoryComplete: true, Complete: true}
+	s.projection = nativeMemberProjection(o)
 	return c, o, nil
+}
+func (s *nativeMemberReceivingRuntime) CurrentAuthority(ctx context.Context, c model.CapacityNativeWorkerAllocatorFenceContext, sha string) (NativeWorkerMemberVerifiedFence, error) {
+	return s.current.CurrentAuthority(ctx, c, sha)
+}
+func (s *nativeMemberReceivingRuntime) CurrentAuthorityProtocol() string {
+	if s.current == nil || !s.current.state.usable() {
+		return ""
+	}
+	return model.CapacityNativeWorkerVerifiedCurrentFenceProtocol
+}
+func (s *nativeMemberReceivingRuntime) currentAuthorityOwner() *nativeMemberCurrentAuthorityState {
+	if s.current == nil {
+		return nil
+	}
+	return s.current.state
 }
 func (*nativeMemberReceivingRuntime) Target(context.Context, model.CapacityNativeWorkerAttempt) (model.CapacityNativeWorkerPhaseReadObservation, error) {
 	return model.CapacityNativeWorkerPhaseReadObservation{}, errNativeMember

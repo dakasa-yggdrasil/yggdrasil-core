@@ -725,7 +725,7 @@
       "callee": "EmitEvent",
       "file": "repository/capacity_native_worker_member_settlement.go",
       "function": "error",
-      "line": 198,
+      "line": 207,
       "type_expressions": [
         "\"kubernetes.native_worker_pool_member.destroyed\""
       ]

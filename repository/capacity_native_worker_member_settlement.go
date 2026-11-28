@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func (s *CapacityNativeWorkerMemberStore) removeRetirementNetwork(ctx context.Context, planID uuid.UUID, a model.CapacityNativeWorkerAttempt) error {
+func (s *CapacityNativeWorkerMemberStore) removeRetirementNetwork(ctx context.Context, planID uuid.UUID, a model.CapacityNativeWorkerAttempt, memberContext model.CapacityNativeWorkerMemberContext) error {
 	st, e := s.acquire()
 	if e != nil {
 		return e
@@ -29,6 +29,14 @@ func (s *CapacityNativeWorkerMemberStore) removeRetirementNetwork(ctx context.Co
 	if o.NetworkPeerAbsent && o.IPAMEntryAbsent {
 		return nil
 	}
+	qualified, e := st.currentFacts(ctx, a, memberContext)
+	if e != nil {
+		return e
+	}
+	p, e := parseCapacityPolicy(policy)
+	if e != nil {
+		return e
+	}
 	store := CapacityNativeWorkerNetworkStore{Workers: workers, Runtime: network, AbortRuntime: abort.Runtime, RecoveryWorkflowID: abort.RecoveryWorkflowID, Enabled: abort.Enabled}
 	g, e := store.Begin(ctx, policy, a.ID, "remove")
 	if e != nil {
@@ -39,12 +47,13 @@ func (s *CapacityNativeWorkerMemberStore) removeRetirementNetwork(ctx context.Co
 		return e
 	}
 	if g.State == "issued" {
-		claimed, e := s.claimRetirementRPC(ctx, planID, "network", id, g.ExpiresAt)
+		end := nativeMemberMin(g.ExpiresAt, nativeMemberCurrentFactsEnd(p, a, qualified))
+		claimed, e := s.claimRetirementRPC(ctx, planID, "network", id, end, qualified)
 		if e != nil {
 			return e
 		}
 		if claimed {
-			bounded, cancel := context.WithDeadline(ctx, g.ExpiresAt)
+			bounded, cancel := context.WithDeadline(ctx, end)
 			_, _ = network.RequestNetworkMutation(bounded, policy, "remove", id)
 			cancel()
 		}
@@ -53,7 +62,7 @@ func (s *CapacityNativeWorkerMemberStore) removeRetirementNetwork(ctx context.Co
 	if e != nil {
 		return e
 	}
-	p, e := parseCapacityPolicy(st.policy)
+	p, e = parseCapacityPolicy(st.policy)
 	st.mu.RUnlock()
 	if e != nil {
 		return e
@@ -111,7 +120,7 @@ func (s *CapacityNativeWorkerMemberStore) finishRetirement(ctx context.Context, 
 		st.mu.RUnlock()
 		return ErrCapacityDisabled
 	}
-	abort, policy, runtime := st.abort, st.policy, st.runtime
+	abort, policy := st.abort, st.policy
 	id, e := nativeMemberUUID(last.Context.AttemptID)
 	st.mu.RUnlock()
 	if e != nil {
@@ -121,14 +130,11 @@ func (s *CapacityNativeWorkerMemberStore) finishRetirement(ctx context.Context, 
 	if e != nil || !capacity.NativeWorkerAbortSettled(o) {
 		return errNativeMember
 	}
-	observed, e := runtime.Observe(ctx, a, last.Context)
+	qualified, e := st.currentObservation(ctx, a, last.Context)
 	if e != nil {
 		return e
 	}
-	_, fence, e := runtime.AllocatorFence(ctx, a)
-	if e != nil {
-		return e
-	}
+	observed, fence := qualified.facts.Observation, qualified.facts.Fence
 	st, e = s.acquire()
 	if e != nil {
 		return e
@@ -138,8 +144,8 @@ func (s *CapacityNativeWorkerMemberStore) finishRetirement(ctx context.Context, 
 	if e != nil {
 		return e
 	}
-	fc, e := nativeMemberFenceContext(ctx, st.workers.Capacity.DB, policy, p, a)
-	if e != nil || !capacity.NativeWorkerMemberCurrentFenceValid(p, fc, fence, st.authority, time.Now().UTC()) || capacity.NativeWorkerMemberCurrentObservationValid(p, a, last.Context, observed, st.authority, time.Now().UTC()) != nil || !nativeMemberEffectObserved(last.Context, observed) {
+	fc := qualified.cut.context
+	if st.currentCutValid(a, qualified.cut, time.Now().UTC()) != nil || !nativeMemberCurrentObservationEnd(p, qualified).After(time.Now().UTC()) || capacity.NativeWorkerMemberCurrentObservationValid(p, a, last.Context, observed, qualified.cut.authority, time.Now().UTC()) != nil || !nativeMemberEffectObserved(last.Context, observed) {
 		return errNativeMember
 	}
 	return st.workers.tx(ctx, policy, func(tx *sql.Tx, p model.CapacityPolicySpec, now time.Time) error {
@@ -170,11 +176,14 @@ func (s *CapacityNativeWorkerMemberStore) finishRetirement(ctx context.Context, 
 		if e = abort.current(ctx, tx, policy, p, actual, now); e != nil {
 			return e
 		}
-		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil {
+		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, nativeMemberCurrentObservationEnd(p, qualified)); e != nil {
 			return e
 		}
-		if !capacity.NativeWorkerAbortObservationValid(p, actual, o, now) || !capacity.NativeWorkerAbortSettled(o) || !capacity.NativeWorkerMemberCurrentFenceValid(p, fc, fence, st.authority, now) || capacity.NativeWorkerMemberCurrentObservationValid(p, actual, last.Context, observed, st.authority, now) != nil || !nativeMemberEffectObserved(last.Context, observed) {
+		if !capacity.NativeWorkerAbortObservationValid(p, actual, o, now) || !capacity.NativeWorkerAbortSettled(o) || !capacity.NativeWorkerMemberCurrentFenceValid(p, fc, fence, qualified.cut.authority, now) || capacity.NativeWorkerMemberCurrentObservationValid(p, actual, last.Context, observed, qualified.cut.authority, now) != nil || !nativeMemberEffectObserved(last.Context, observed) {
 			return errNativeMember
+		}
+		if e = st.sealCurrentCutTx(ctx, tx, actual, last.Context, qualified.cut, "settlement", now); e != nil {
+			return e
 		}
 		// The unique live-IPAM index is released only by this retained absent
 		// Attempt transition, after all independent facts and original joins.

@@ -17,28 +17,30 @@ type NativeWorkerMemberSDKPorts struct {
 	Mutate capacity.NativeWorkerMemberWriteFunc
 }
 type NativeWorkerMemberRuntimeConfig struct {
-	DB        *sql.DB
-	Policy    model.Manifest
-	Workers   *NativeWorkerConcreteRuntime
-	PhaseRead capacity.NativeWorkerPhaseReadFunc
-	Ports     NativeWorkerMemberSDKPorts
+	DB               *sql.DB
+	Policy           model.Manifest
+	Workers          *NativeWorkerConcreteRuntime
+	PhaseRead        capacity.NativeWorkerPhaseReadFunc
+	Ports            NativeWorkerMemberSDKPorts
+	CurrentAuthority *NativeWorkerMemberCurrentAuthority
 }
 
 type NativeWorkerConcreteMemberRuntime struct{ state *nativeMemberRuntimeState }
 type nativeMemberRuntimeState struct {
-	mu              sync.Mutex
-	closing, closed bool
-	active          int
-	idle            chan struct{}
-	root            context.Context
-	cancel          context.CancelFunc
-	db              *sql.DB
-	policy          model.Manifest
-	spec            model.CapacityPolicySpec
-	source          string
-	workers         *NativeWorkerConcreteRuntime
-	phase           capacity.NativeWorkerPhaseReadFunc
-	ports           NativeWorkerMemberSDKPorts
+	mu               sync.Mutex
+	closing, closed  bool
+	active           int
+	idle             chan struct{}
+	root             context.Context
+	cancel           context.CancelFunc
+	db               *sql.DB
+	policy           model.Manifest
+	spec             model.CapacityPolicySpec
+	source           string
+	workers          *NativeWorkerConcreteRuntime
+	phase            capacity.NativeWorkerPhaseReadFunc
+	ports            NativeWorkerMemberSDKPorts
+	currentAuthority *NativeWorkerMemberCurrentAuthority
 }
 
 func (NativeWorkerConcreteMemberRuntime) String() string               { return "[private native member runtime]" }
@@ -75,7 +77,7 @@ func NewNativeWorkerConcreteMemberRuntime(c NativeWorkerMemberRuntimeConfig) (*N
 	idle := make(chan struct{})
 	close(idle)
 	root, cancel := context.WithCancel(context.Background())
-	return &NativeWorkerConcreteMemberRuntime{state: &nativeMemberRuntimeState{db: c.DB, policy: own, spec: p, source: p.NativeWorkerLifecycleBinding.SourceCommit, workers: c.Workers, phase: c.PhaseRead, ports: c.Ports, idle: idle, root: root, cancel: cancel}}, nil
+	return &NativeWorkerConcreteMemberRuntime{state: &nativeMemberRuntimeState{db: c.DB, policy: own, spec: p, source: p.NativeWorkerLifecycleBinding.SourceCommit, workers: c.Workers, phase: c.PhaseRead, ports: c.Ports, currentAuthority: c.CurrentAuthority, idle: idle, root: root, cancel: cancel}}, nil
 }
 
 // Identity is immutable and intentionally does not acquire the operation lock:
@@ -85,6 +87,42 @@ func (r *NativeWorkerConcreteMemberRuntime) SourceCommit() string {
 		return ""
 	}
 	return r.state.source
+}
+
+// Availability is not authority. There is no production provider factory in
+// this consumer; nil/zero/closed/unbound handles keep the marker absent.
+func (r *NativeWorkerConcreteMemberRuntime) CurrentAuthorityProtocol() string {
+	if r.currentAuthorityOwner() == nil {
+		return ""
+	}
+	return model.CapacityNativeWorkerVerifiedCurrentFenceProtocol
+}
+
+func (r *NativeWorkerConcreteMemberRuntime) currentAuthorityOwner() *nativeMemberCurrentAuthorityState {
+	if r == nil || r.state == nil {
+		return nil
+	}
+	s := r.state
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.currentAuthority
+	if s.closing || s.closed || p == nil || !p.state.usable() || p.state.coreSource != s.source || p.state.policyID != s.policy.ID.String() || p.state.policyChecksum != s.policy.Checksum || s.spec.NativeWorkerLifecycleBinding == nil || s.spec.NativeWorkerLifecycleBinding.Members == nil || p.state.observer != capacity.NativeWorkerMemberEndpoint(s.spec.NativeWorkerLifecycleBinding.Members.AllocatorFenceReader, "observe_native_worker_allocator_fence") {
+		return nil
+	}
+	return p.state
+}
+
+func (r *NativeWorkerConcreteMemberRuntime) CurrentAuthority(ctx context.Context, c model.CapacityNativeWorkerAllocatorFenceContext, projectionSHA string) (NativeWorkerMemberVerifiedFence, error) {
+	var zero NativeWorkerMemberVerifiedFence
+	s, child, done, e := r.enter(ctx)
+	if e != nil {
+		return zero, e
+	}
+	defer done()
+	if s.currentAuthority == nil || c.CoreSourceCommit != s.source || c.PolicyID != s.policy.ID.String() || c.PolicyChecksum != s.policy.Checksum {
+		return zero, ErrCapacityDisabled
+	}
+	return s.currentAuthority.CurrentAuthority(child, c, projectionSHA)
 }
 func (r *NativeWorkerConcreteMemberRuntime) enter(ctx context.Context) (*nativeMemberRuntimeState, context.Context, func(), error) {
 	if r == nil || r.state == nil || ctx == nil || ctx.Err() != nil {

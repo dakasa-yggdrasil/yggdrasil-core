@@ -91,3 +91,38 @@ Source, rejects missing/repeated/skipped roots and retains original artifacts.
 SQL tests use real disposable databases and explicitly synthetic member facts;
 TLS ownership tests use actual listeners/owner chains with declared dependency
 spies. Neither constitutes live placement, cloud or installer qualification.
+
+## Independently verified current authority
+
+The protected Go-only CurrentAuthority consumer now covers allocator preflight,
+Issue, Redeem, admission/release preflight, reconcile, recovery/provider dispatch,
+Abort redemption, network removal and final absence settlement. It acquires one
+independently verified cut outside SQL/authorization locks and carries that same
+owned cut through the final database-policy/epoch/context/clock check. A newer
+SDK envelope or startup Authority timestamp cannot refresh an old canary or
+replace that cut. Dynamic fence arrays come only from the opaque verified result;
+guest expectations, exact image/whole SDK scope and workload lineage remain the
+immutable startup snapshot.
+
+There is no production CurrentAuthority factory in this consumer change. Actual
+addon composition supplies nil, so opted-in new authorization holds. Historical
+Read, Receive, ReceiveRead and original-custody joining remain available. The
+private allocator read omits authority_protocol until the real independently
+qualified protected owner is installed; its future literal is
+native_worker_verified_current_fence_v1. SDK Complete, framing or an operator
+file cannot enable that marker.
+
+Private AEAD seals use existing append-only Members events in the authorization
+transaction. They retain the exact context, SDK fence, four-field projection,
+independent custody reference and original minimum expiry. Phase preflight keeps
+its original four JSON fields and reloads the same authenticated seal by SeedID,
+without calling a verifier under SQL locks or acquiring another latest cut.
+Admission/release checks the retained cut after integration manifest locks and
+uses the final DB clock; a lock wait cannot make an expired cut redeemable.
+Abort/network grants remain immutable: if min-ALL current validity cannot cover
+their entire original expiry, they hold. No source authority or timer is renewed.
+
+Approved deployment revisions still need a separate protected catalog and
+per-permit revision identity. Existing image and ReplicaSet matchers are not
+relaxed here. See [ADR-0152](../adr/0152-consume-independently-verified-current-native-authority.md)
+for the consumer, private seal and missing-verifier boundary.

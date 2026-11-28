@@ -17,6 +17,7 @@ type nativeMemberPreflight struct {
 	EvidenceSHA256 string    `json:"evidence_sha256"`
 	ObservedAt     time.Time `json:"observed_at"`
 	ValidUntil     time.Time `json:"valid_until"`
+	cut            nativeMemberCurrentCut
 }
 
 func (s *CapacityNativeWorkerMemberStore) admissionPreflight(ctx context.Context, a model.CapacityNativeWorkerAttempt) (nativeMemberPreflight, error) {
@@ -37,12 +38,12 @@ func (s *CapacityNativeWorkerMemberStore) admissionPreflight(ctx context.Context
 	if e != nil {
 		return out, e
 	}
-	runtime := st.runtime
 	st.mu.RUnlock()
-	facts, e := runtime.Facts(ctx, a, c)
+	qualified, e := st.currentFacts(ctx, a, c)
 	if e != nil || ctx.Err() != nil {
 		return out, errNativeMember
 	}
+	facts := qualified.facts
 	st, e = s.acquire()
 	if e != nil {
 		return out, e
@@ -52,7 +53,7 @@ func (s *CapacityNativeWorkerMemberStore) admissionPreflight(ctx context.Context
 	if e != nil {
 		return out, e
 	}
-	if e = st.validateFacts(ctx, p, a, c, facts, true, time.Now().UTC()); e != nil {
+	if e = st.validateFacts(ctx, p, a, c, facts, qualified.cut, true, time.Now().UTC()); e != nil {
 		return out, e
 	}
 	e = st.effect(ctx, seedID, func(tx *sql.Tx, p model.CapacityPolicySpec, actual model.CapacityNativeWorkerAttempt, r *nativeMemberRecord, now time.Time) error {
@@ -67,13 +68,19 @@ func (s *CapacityNativeWorkerMemberStore) admissionPreflight(ctx context.Context
 		if e != nil || plan.Identity.Kind != "read_preflight" || plan.State != "preparing" {
 			return errNativeMember
 		}
-		until := nativeMemberMin(c.NotAfter, capacity.NativeWorkerMemberFactsValidUntil(p, actual, facts))
+		until := nativeMemberMin(c.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified))
 		if !until.After(now) {
 			return errNativeMember
 		}
 		mode, receipt, e := nativeMemberModeTx(ctx, tx, actual)
 		if e != nil || mode != c.Mode || receipt != c.AdmissionReceiptSHA256 {
 			return errNativeMember
+		}
+		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, until); e != nil {
+			return e
+		}
+		if e = st.sealCurrentCutTx(ctx, tx, actual, c, qualified.cut, "phase_preflight", now); e != nil {
+			return e
 		}
 		r.Facts = &facts
 		r.State = "no_effect"
@@ -94,13 +101,13 @@ func (s *CapacityNativeWorkerMemberStore) admissionPreflight(ctx context.Context
 				observed = v
 			}
 		}
-		out = nativeMemberPreflight{SeedID: seedID, EvidenceSHA256: capacity.NativeWorkerMemberFactsSHA(facts), ObservedAt: observed, ValidUntil: until}
+		out = nativeMemberPreflight{SeedID: seedID, EvidenceSHA256: capacity.NativeWorkerMemberFactsSHA(facts), ObservedAt: observed, ValidUntil: until, cut: qualified.cut}
 		return nil
 	})
 	return out, e
 }
 
-func nativeMemberPreflightValidTx(ctx context.Context, tx *sql.Tx, policy model.Manifest, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, f *nativeMemberPreflight, now time.Time) error {
+func nativeMemberPreflightValidTx(ctx context.Context, tx *sql.Tx, policy model.Manifest, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, f *nativeMemberPreflight, members *CapacityNativeWorkerMemberStore, now time.Time) error {
 	if p.NativeWorkerLifecycleBinding == nil || p.NativeWorkerLifecycleBinding.Members == nil {
 		return nil
 	}
@@ -118,6 +125,21 @@ func nativeMemberPreflightValidTx(ctx context.Context, tx *sql.Tx, policy model.
 	plan, e := nativeMemberPlanLoadTx(ctx, tx, policy, planID)
 	if e != nil || plan.Identity.Kind != "read_preflight" || plan.State != "cancelled" || plan.SealedFacts == nil || capacity.NativeWorkerMemberFactsSHA(*plan.SealedFacts) != f.EvidenceSHA256 {
 		return errNativeMember
+	}
+	if members == nil {
+		return errNativeMember
+	}
+	st, e := members.acquire()
+	if e != nil {
+		return e
+	}
+	defer st.mu.RUnlock()
+	cut, e := st.loadRetainedCurrentCutTx(ctx, tx, a, r.Context, "phase_preflight", time.Now().UTC())
+	if e != nil {
+		return e
+	}
+	if _, e = st.currentCutTx(ctx, tx, p, a, cut, f.ValidUntil); e != nil {
+		return e
 	}
 	return nil
 }

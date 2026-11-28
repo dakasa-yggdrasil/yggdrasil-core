@@ -32,6 +32,8 @@ type NativeWorkerMemberRuntime interface {
 	Facts(context.Context, model.CapacityNativeWorkerAttempt, model.CapacityNativeWorkerMemberContext) (capacity.NativeWorkerMemberFacts, error)
 	Observe(context.Context, model.CapacityNativeWorkerAttempt, model.CapacityNativeWorkerMemberContext) (model.CapacityNativeWorkerMemberObservation, error)
 	AllocatorFence(context.Context, model.CapacityNativeWorkerAttempt) (model.CapacityNativeWorkerAllocatorFenceContext, model.CapacityNativeWorkerAllocatorFenceObservation, error)
+	CurrentAuthority(context.Context, model.CapacityNativeWorkerAllocatorFenceContext, string) (NativeWorkerMemberVerifiedFence, error)
+	CurrentAuthorityProtocol() string
 	Send(context.Context, model.CapacityNativeWorkerMemberContext) error
 }
 

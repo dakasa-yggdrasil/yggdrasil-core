@@ -75,7 +75,9 @@ func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Ma
 		}
 		return message.NewProtectedNativeWorkerPhaseReadFunc(db, conn, phase)(call, b, provider, birth)
 	}
-	o.runtime, e = repository.NewNativeWorkerConcreteMemberRuntime(repository.NativeWorkerMemberRuntimeConfig{DB: db, Policy: policy, Workers: workers, PhaseRead: readPhase, Ports: ports})
+	// The independent custody/semantic-verifier factory is not installed yet.
+	// Its absence preserves historical receiving but holds every new authority.
+	o.runtime, e = repository.NewNativeWorkerConcreteMemberRuntime(repository.NativeWorkerMemberRuntimeConfig{DB: db, Policy: policy, Workers: workers, PhaseRead: readPhase, Ports: ports, CurrentAuthority: nil})
 	if e != nil {
 		return nil, errNativeWorkerInstallation
 	}

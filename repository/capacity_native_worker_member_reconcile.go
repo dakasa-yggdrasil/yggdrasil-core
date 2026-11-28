@@ -115,7 +115,6 @@ func (s *CapacityNativeWorkerMemberStore) Reconcile(ctx context.Context, in mode
 			a, e = st.workers.Read(ctx, st.policy, attempt)
 		}
 	}
-	runtime := st.runtime
 	st.mu.RUnlock()
 	if e != nil || pe != nil || p.NativeWorkerLifecycleBinding == nil || p.NativeWorkerLifecycleBinding.Members == nil || in.BindingName != p.NativeWorkerLifecycleBinding.Members.Name || caller.Binding.SourceCommit != p.NativeWorkerLifecycleBinding.SourceCommit || caller.Binding.ScopeSHA256 != st.scope {
 		return out, errNativeMember
@@ -123,23 +122,27 @@ func (s *CapacityNativeWorkerMemberStore) Reconcile(ctx context.Context, in mode
 	if r.State == "preparing" || r.State == "issued" || r.State == "no_effect" || r.State == "observed" || r.State == "member_absent" {
 		return model.CapacityNativeWorkerMemberRead{Schema: model.CapacityNativeWorkerMemberReadSchema, BindingName: in.BindingName, Context: r.Context, State: r.State}, nil
 	}
-	observed, e := runtime.Observe(ctx, a, r.Context)
+	qualified, e := st.currentObservation(ctx, a, r.Context)
 	if e != nil || ctx.Err() != nil {
 		return out, errNativeMember
 	}
+	observed := qualified.facts.Observation
 	st, e = s.acquire()
 	if e != nil {
 		return out, e
 	}
 	defer st.mu.RUnlock()
-	if capacity.NativeWorkerMemberCurrentObservationValid(p, a, r.Context, observed, st.authority, time.Now().UTC()) != nil || st.verifyConfigz(ctx, r.Context, observed, time.Now().UTC()) != nil {
+	if st.currentCutValid(a, qualified.cut, time.Now().UTC()) != nil || !nativeMemberCurrentObservationEnd(p, qualified).After(time.Now().UTC()) || capacity.NativeWorkerMemberCurrentObservationValid(p, a, r.Context, observed, qualified.cut.authority, time.Now().UTC()) != nil || st.verifyConfigz(ctx, r.Context, observed, time.Now().UTC()) != nil {
 		return out, errNativeMember
 	}
 	e = st.effect(ctx, id, func(tx *sql.Tx, p model.CapacityPolicySpec, actual model.CapacityNativeWorkerAttempt, current *nativeMemberRecord, now time.Time) error {
 		if capacity.NativeWorkerMemberContextSHA(current.Context) != capacity.NativeWorkerMemberContextSHA(r.Context) {
 			return errNativeMember
 		}
-		if capacity.NativeWorkerMemberCurrentObservationValid(p, actual, current.Context, observed, st.authority, now) != nil {
+		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, nativeMemberCurrentObservationEnd(p, qualified)); e != nil {
+			return e
+		}
+		if capacity.NativeWorkerMemberCurrentObservationValid(p, actual, current.Context, observed, qualified.cut.authority, now) != nil {
 			return errNativeMember
 		}
 		if current.State == "observed" || current.State == "member_absent" || current.State == "no_effect" {
@@ -164,6 +167,9 @@ func (s *CapacityNativeWorkerMemberStore) Reconcile(ctx context.Context, in mode
 		}
 		current.Revision++
 		if e := nativeMemberWriteTx(ctx, tx, st.policy, *current, false, now); e != nil {
+			return e
+		}
+		if e = st.sealCurrentCutTx(ctx, tx, actual, current.Context, qualified.cut, "reconcile", now); e != nil {
 			return e
 		}
 		if current.State == "observed" {

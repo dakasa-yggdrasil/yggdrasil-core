@@ -23,6 +23,7 @@ const (
 	CapacityNativeWorkerAllocatorFenceContextSchema     = "native_worker_allocator_fence_context_v1"
 	CapacityNativeWorkerAllocatorFenceReadSchema        = "native_worker_allocator_fence_read_v1"
 	CapacityNativeWorkerAllocatorFenceObservationSchema = "native_worker_allocator_fence_observation_v1"
+	CapacityNativeWorkerVerifiedCurrentFenceProtocol    = "native_worker_verified_current_fence_v1"
 	CapacityNativeWorkerMemberCallbackBase              = "/internal/capacity/native-workers/member-permits/"
 	CapacityNativeWorkerPlacementBootstrapPath          = "/native-worker/placement-bootstrap"
 	CapacityNativeWorkerMemberMaxContextBytes           = 64 << 10
@@ -257,9 +258,10 @@ type CapacityNativeWorkerAllocatorFenceContext struct {
 	NotAfter              time.Time                          `json:"not_after"`
 }
 type CapacityNativeWorkerAllocatorFenceRead struct {
-	Schema      string                                    `json:"schema"`
-	BindingName string                                    `json:"binding_name"`
-	Context     CapacityNativeWorkerAllocatorFenceContext `json:"context"`
+	Schema            string                                    `json:"schema"`
+	BindingName       string                                    `json:"binding_name"`
+	Context           CapacityNativeWorkerAllocatorFenceContext `json:"context"`
+	AuthorityProtocol string                                    `json:"authority_protocol,omitempty"`
 }
 type CapacityNativeWorkerFenceObject struct {
 	APIVersion          string `json:"api_version"`

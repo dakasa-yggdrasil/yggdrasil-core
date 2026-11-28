@@ -126,14 +126,6 @@ func (s CapacityNativeWorkerPhaseStore) currentPhase(ctx context.Context, tx *sq
 	if err = nativeMemberGrowthAllowedTx(ctx, tx, p, a); err != nil {
 		return err
 	}
-	if p.NativeWorkerLifecycleBinding.Members != nil && r.Context.Action != "register" {
-		if s.Members == nil {
-			return ErrCapacityDisabled
-		}
-		if err = nativeMemberPreflightValidTx(ctx, tx, policy, p, a, r.MemberPreflight, now); err != nil {
-			return err
-		}
-	}
 	if a.PolicyID != policy.ID || a.PolicyChecksum != policy.Checksum || a.Generation != r.Context.IntentGeneration ||
 		a.FencingToken != r.Context.FencingToken || a.PoolUID != r.Context.PoolUID || a.PoolEpoch != r.Context.Epoch ||
 		!phaseAttemptMatches(p, a, r.Context, now) {
@@ -149,6 +141,21 @@ func (s CapacityNativeWorkerPhaseStore) currentPhase(ctx context.Context, tx *sq
 	}
 	if version != r.Writer.Adapter.Version {
 		return ErrCapacityConflict
+	}
+	if p.NativeWorkerLifecycleBinding.Members != nil && r.Context.Action != "register" {
+		if s.Members == nil {
+			return ErrCapacityDisabled
+		}
+		// Integration manifest locks above can wait past an original cut's
+		// expiry. Rehydrate and check the SAME retained cut only after those
+		// waits, then use a final DB clock for the phase and min-ALL caps.
+		if err = nativeMemberPreflightValidTx(ctx, tx, policy, p, a, r.MemberPreflight, s.Members, now); err != nil {
+			return err
+		}
+		if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil ||
+			!nativeMemberMin(r.Context.ExpiresAt, r.MemberPreflight.ValidUntil).After(now) || !phaseAttemptMatches(p, a, r.Context, now) {
+			return ErrCapacityConflict
+		}
 	}
 	return nil
 }
@@ -287,7 +294,7 @@ func (s CapacityNativeWorkerPhaseStore) Issue(ctx context.Context, policy model.
 			c.ExpiresAt = memberPreflight.ValidUntil
 		}
 		if p.NativeWorkerLifecycleBinding.Members != nil && action != "register" {
-			if e = nativeMemberPreflightValidTx(ctx, tx, policy, p, actual, memberPreflight, now); e != nil {
+			if e = nativeMemberPreflightValidTx(ctx, tx, policy, p, actual, memberPreflight, s.Members, now); e != nil {
 				return e
 			}
 		}
