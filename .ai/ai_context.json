@@ -1,17 +1,17 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-28T13:59:40-03:00",
+  "generated_at": "2026-11-28T18:44:24-03:00",
   "primary_language": "go",
   "languages": {
-    ".go": 1910,
+    ".go": 1970,
     ".json": 265,
     ".py": 219,
-    ".sql": 124,
+    ".sql": 125,
     ".yaml": 14,
     ".yml": 41
   },
   "provenance": {
-    "commit": "ec858fef72a780c0cff3ed7c74cf71c70c2b0b1e",
+    "commit": "5806b75e8355eb56516bf943c16b9c49db37c212",
     "dirty": true,
     "files": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "path": "docs/SERVICE_CONTRACT.yaml",
-        "sha256": "a0c14eee27e771a378b41ab9054dae431a66356c3044377d29b693df947c5c9a"
+        "sha256": "b0f1d6053ae0554d2e92e696f9949e47e5e655e98b80aeb0c6895b2a5b0788ad"
       },
       {
         "path": "AGENTS.md",
@@ -65,13 +65,13 @@
   "top_dirs": [
     {
       "path": "repository",
-      "files": 543,
-      "kb": 7742
+      "files": 600,
+      "kb": 8389
     },
     {
       "path": "controllers/httpapi",
-      "files": 286,
-      "kb": 2941
+      "files": 287,
+      "kb": 2947
     },
     {
       "path": "controllers/message",
@@ -81,17 +81,17 @@
     {
       "path": "internal/capacity",
       "files": 213,
-      "kb": 2192
+      "kb": 2193
     },
     {
       "path": "db/migrations",
-      "files": 120,
-      "kb": 1698
+      "files": 121,
+      "kb": 1703
     },
     {
       "path": "model",
-      "files": 119,
-      "kb": 654
+      "files": 120,
+      "kb": 661
     },
     {
       "path": "manifest",
@@ -106,7 +106,7 @@
     {
       "path": "addons",
       "files": 63,
-      "kb": 412
+      "kb": 413
     },
     {
       "path": "internal/capacitynativeqemu",
@@ -180,7 +180,7 @@
     "event_schemas": 0
   },
   "database": {
-    "migrations": 120,
+    "migrations": 121,
     "notes": "Migrations presentes; recomendo 'forward-only' e ADR linkado."
   },
   "docs": {

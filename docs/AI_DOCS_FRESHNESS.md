@@ -1,8 +1,42 @@
 # Documentation freshness
 
-verified_at_commit: ec858fef72a780c0cff3ed7c74cf71c70c2b0b1e
-verified_diff_sha256: 7cacd67de89262c30a163ac44390eb3a67ef026826cc69da5b2d7414502b792e
+verified_at_commit: 5806b75e8355eb56516bf943c16b9c49db37c212
+verified_diff_sha256: abb930206ca4fdc593bf87c0adeb8ce36ff7409aafad68136d2f983441b37408
 reconciler_schema: 1
+
+Reviewed the opt-in independently interpreted Native placement runtime, signed
+workload revision catalogs, exact custody and bounded local installation
+commands. The intended-active NEW checksum remains behind a closed same-ID
+admission gate until actual owner proof. Current catalog-head locks precede the
+final database clock; original receiving and retained AEAD do not renew rights.
+Independent Source review closed the real owner/enrollment/quiescence parity
+findings. Guard selectors preserve all 256 scope bits in legal base32 labels.
+No runtime installation, provider switch, production cycle or operational
+qualification is established by this Source.
+
+The unchanged textual source-census generator actually refreshed 1064 complete
+production source records, 61 HTTP-egress records and the unchanged 73 public
+event records. The two new HTTP records are the fixed tuple custody request and
+its client send; no public REST route or broker capability was added. The
+service contract, actual evidence digests, private read-v2 and local privileged
+command documentation were reviewed together. No generator/checker criterion
+or acceptance bound was weakened.
+
+The actual Source-only member selector enumerated 90 unit, 16 PostgreSQL and
+two ownership roots (108 distinct; 124 intended PostgreSQL16/17-matrix
+executions). No test or compiler ran locally. The separately authored complete
+five-fact signed/TLS fixture is excluded from this first Draft CI snapshot and
+remains a required integration gate before adoption. Current-head CI, then
+actual operator evidence, must qualify the proposed runtime.
+
+The installed dev/modified CLI with SHA256
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+actually generated this Source plan and both deterministic outputs in an
+isolated worktree without the unfinished fixture. Raw generated dirty=true
+provenance is retained; no clean released CLI is claimed. All five planned
+targets were reviewed and the three stamp fields come from that exact plan.
+
+## Prior reviews
 
 Reviewed the independently verified current Native authority consumer against
 actual fetched Main75a71b79a75bf049598e18521bb6cd32c0aa17cf. The thirty-path
