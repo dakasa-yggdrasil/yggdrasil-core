@@ -1,10 +1,10 @@
 # Repo Summary (generated)
 
-_Generated from HEAD at: 2026-11-28T18:44:24-03:00_
+_Generated from HEAD at: 2026-11-28T19:06:38-03:00_
 
 ## Languages
 
-- `.go`: 1970 files
+- `.go`: 1971 files
 - `.json`: 265 files
 - `.py`: 219 files
 - `.sql`: 125 files
@@ -24,7 +24,7 @@ _Generated from HEAD at: 2026-11-28T18:44:24-03:00_
 
 ## Top Directories by File Count
 
-- repository: 600 files (8389.5 KB)
+- repository: 601 files (8467.2 KB)
 - controllers/httpapi: 287 files (2947.5 KB)
 - controllers/message: 236 files (1998.5 KB)
 - internal/capacity: 213 files (2193.8 KB)

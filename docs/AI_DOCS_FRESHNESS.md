@@ -1,8 +1,30 @@
 # Documentation freshness
 
-verified_at_commit: 5806b75e8355eb56516bf943c16b9c49db37c212
-verified_diff_sha256: abb930206ca4fdc593bf87c0adeb8ce36ff7409aafad68136d2f983441b37408
+verified_at_commit: 136b13deb43667b80e09f36a356c451ec92ebb28
+verified_diff_sha256: ee13d0f51331a600f0ca189b140f4d4c25bbaa9987b7db8cdd7358c3946989ee
 reconciler_schema: 1
+
+Current successor review: the first Draft CI stopped at three repository
+compilation diagnostics (two inaccessible DNS-rule references and one unused
+import). Their original failed jobs remain preserved; no member/PG execution
+pass is claimed for that head. This successor uses the same package-owned DNS
+rule, removes only the unused import, and includes the independently reviewed
+complete signed five-fact fixture with actual loopback TLS/mTLS and eleven
+coherent re-signed adversaries. SQL, host/process and provider facts in that
+fixture remain synthetic; it is not production or complete factory evidence.
+The heterogeneous quiescence-policy fields mirror System's dynamic-object
+access under unchanged fixed resource/UID/selector/image predicates. Actual
+K3s warning-free compilation and denial/control cases remain separate CI gates.
+
+The actual textual source generator refreshed the unchanged 1064-record census
+and matching service-contract digest without changing its criteria. The actual
+Source selector now lists 92 unit,16 PostgreSQL and2 ownership roots:110 distinct
+and126 intended PostgreSQL16/17-matrix executions. These are authored cases,
+not local passes. Actual installed dev/modified CLI plan/generation ran in the
+isolated publication worktree; all planned targets and input digests match.
+Runtime adoption and provider switching remain gated and off.
+
+## Earlier source review (historical)
 
 Reviewed the opt-in independently interpreted Native placement runtime, signed
 workload revision catalogs, exact custody and bounded local installation
