@@ -124,6 +124,12 @@ func NativeWorkerMemberContextValid(p model.CapacityPolicySpec, a model.Capacity
 		}
 	}
 	podAction := c.Action == "bind_pod" || c.Action == "evict_pod"
+	if c.WorkloadRevision != nil {
+		s := c.WorkloadRevision
+		if !podAction || s.Schema != model.CapacityNativeWorkerRevisionSealSchema || s.CatalogID == "" || len(s.CatalogID) > 256 || strings.ContainsAny(s.CatalogID, "\x00\r\n") || !ValidDigest(s.SnapshotSHA256) || s.SnapshotSHA256 == strings.Repeat("0", 64) || !ValidDigest(s.RevisionSHA256) || s.RevisionSHA256 == strings.Repeat("0", 64) || s.Sequence < 1 {
+			return ErrNativeWorkerMember
+		}
+	}
 	if podAction != (c.Pod != nil) {
 		return ErrNativeWorkerMember
 	}
@@ -175,6 +181,14 @@ func nativeMemberPodValid(p model.CapacityNativeWorkerMemberPodFact, authority N
 		return false
 	}
 	expected, known := authority.WorkloadLineage[p.ContractID]
+	if authority.RevisionLineage != nil {
+		if !ValidDigest(p.WorkloadRevisionSHA256) || p.WorkloadRevisionSHA256 == strings.Repeat("0", 64) {
+			return false
+		}
+		expected, known = authority.RevisionLineage[p.WorkloadRevisionSHA256]
+	} else if p.WorkloadRevisionSHA256 != "" {
+		return false
+	}
 	if !known || len(expected) != len(p.Controllers) {
 		return false
 	}
@@ -251,6 +265,9 @@ func nativeWorkerMemberObservationValid(p model.CapacityPolicySpec, a model.Capa
 		return ErrNativeWorkerMember
 	}
 	if c.Action == "bind_pod" {
+		if !seed && !after && c.WorkloadRevision != nil && (o.SubjectPod == nil || o.SubjectPod.WorkloadRevisionSHA256 != c.WorkloadRevision.RevisionSHA256) {
+			return ErrNativeWorkerMember
+		}
 		if o.SubjectPod == nil || o.SubjectPod.Identity.UID != c.Pod.UID || o.SubjectPod.Identity.Name != c.Pod.Name || o.SubjectPod.Identity.Namespace != c.Pod.Namespace || !seed && !after && o.SubjectPod.Identity.ResourceVersion != c.Pod.ResourceVersion || !nativeMemberPodValid(*o.SubjectPod, authority, o.SubjectPod.NodeName, false) || !after && (o.SubjectPod.NodeName != "" || o.SubjectPod.Deleting || uids[c.Pod.UID]) || after && o.SubjectPod.NodeName != "" && o.SubjectPod.NodeName != c.Node.Name {
 			return ErrNativeWorkerMember
 		}
@@ -260,6 +277,9 @@ func nativeWorkerMemberObservationValid(p model.CapacityPolicySpec, a model.Capa
 	if c.Action == "evict_pod" && !after {
 		found := false
 		for _, pod := range o.Pods {
+			if !seed && pod.Identity.UID == c.Pod.UID && c.WorkloadRevision != nil && pod.WorkloadRevisionSHA256 != c.WorkloadRevision.RevisionSHA256 {
+				return ErrNativeWorkerMember
+			}
 			if pod.Identity.UID == c.Pod.UID && pod.Identity.Namespace == c.Pod.Namespace && pod.Identity.Name == c.Pod.Name && (seed || pod.Identity.ResourceVersion == c.Pod.ResourceVersion) && nativeMemberPodValid(pod, authority, c.Node.Name, true) {
 				found = true
 			}

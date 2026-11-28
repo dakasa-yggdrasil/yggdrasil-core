@@ -99,10 +99,16 @@ func (s *CapacityNativeWorkerMemberStore) Redeem(ctx context.Context, in model.C
 		if e := st.grantCurrentTx(ctx, tx, p, actual, *current, now); e != nil {
 			return e
 		}
+		if e = nativeMemberOriginalRevisionTx(ctx, tx, st.policy, current.Context, qualified.cut.verified.state.revisions); e != nil {
+			return e
+		}
 		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, current.Context.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified)); e != nil {
 			return errNativeMember
 		}
 		if e = st.currentFactsValidAt(p, actual, current.Context, qualified, false, false, now); e != nil {
+			return e
+		}
+		if e = nativeMemberRevisionContextAt(current.Context, qualified.cut.verified.state.revisions, now); e != nil {
 			return e
 		}
 		if e = st.sealCurrentCutTx(ctx, tx, actual, current.Context, qualified.cut, "redeem", now); e != nil {

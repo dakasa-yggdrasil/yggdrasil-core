@@ -66,6 +66,18 @@ func (s *CapacityNativeWorkerMemberStore) Read(ctx context.Context, in model.Cap
 			return ErrCapacityMutationAuthorization
 		}
 		out = model.CapacityNativeWorkerMemberRead{Schema: model.CapacityNativeWorkerMemberReadSchema, BindingName: caller.Binding.Name, Context: r.Context, State: r.State, Redeemable: writer && !st.sealed.Load() && r.State == "issued" && r.DispatchStartedAt != nil && r.Context.NotAfter.After(now)}
+		current := !st.sealed.Load() && (r.State == "preparing" || r.State == "issued") && r.Context.NotAfter.After(now)
+		approvals, bindingSHA, original, err := st.readRevisionApprovalsTx(ctx, tx, r.Context, now, current, !writer && !current)
+		if err != nil {
+			return err
+		}
+		if bindingSHA != "" {
+			out.Schema, out.WorkloadApprovals = model.CapacityNativeWorkerMemberRevisionReadSchema, approvals
+			out.ApprovalBindingSHA256, out.OriginalWorkloadApproval = bindingSHA, original
+			if !nativeMemberRevisionReadSize(out) {
+				return errNativeMember
+			}
+		}
 		if writer {
 			return nil
 		}

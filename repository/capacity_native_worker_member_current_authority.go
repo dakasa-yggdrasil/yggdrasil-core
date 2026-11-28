@@ -17,10 +17,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// NativeWorkerMemberCurrentAuthority is a protected borrowed port. There is no
-// production constructor in this consumer: only the future independently
-// qualified custody/verifier owner may install its private state. In particular,
-// neither startup Authority nor SDK JSON can construct this handle.
+// NativeWorkerMemberCurrentAuthority is a protected borrowed port. The opt-in
+// installer owns its fixed custody transport and independently verifies every
+// native original before minting a cut. Neither startup Authority nor SDK JSON
+// constructs this handle; an absent installer preserves nil/HOLD.
 type NativeWorkerMemberCurrentAuthority struct {
 	state *nativeMemberCurrentAuthorityState
 }
@@ -40,6 +40,8 @@ type nativeMemberCurrentAuthorityState struct {
 	policyChecksum   string
 	observer         model.CapacityNativeWorkerMemberEndpoint
 	ownerScopeSHA256 string
+	revisionBinding  *model.CapacityNativeWorkerRevisionBinding
+	close            func()
 	resolve          func(context.Context, model.CapacityNativeWorkerAllocatorFenceContext, string) (NativeWorkerMemberVerifiedFence, error)
 }
 
@@ -64,6 +66,7 @@ type nativeMemberVerifiedFenceState struct {
 	WorkloadSnapshotSHA256 string
 	ValidUntil             time.Time
 	Projection             nativeMemberFenceProjection
+	revisions              *nativeMemberRevisionCut
 }
 
 type nativeMemberCurrentCut struct {
@@ -195,6 +198,25 @@ func (s *nativeMemberCurrentAuthorityState) usable() bool {
 	return s != nil && s.closed != nil && !s.closed.Load() && s.resolve != nil && nativeMemberCurrentSource(s.coreSource) && nativeMemberCurrentSource(s.systemSource) && nativeReadinessSHA(s.policyChecksum) && nativeReadinessSHA(s.ownerScopeSHA256) && s.policyID != "" && s.observer.BindingName != ""
 }
 
+// The listener receives only this protected mode pin. It is neither a catalog
+// response nor proof that a fresh cut is currently valid.
+func (p *NativeWorkerMemberCurrentAuthority) RevisionBindingSHA256() string {
+	if p == nil || !p.state.usable() || p.state.revisionBinding == nil || !NativeWorkerMemberRevisionBindingValid(*p.state.revisionBinding) {
+		return ""
+	}
+	return nativeMemberRevisionSHA(*p.state.revisionBinding)
+}
+
+// The protected composition must first stop and join every borrower and its
+// original-receiving tail. Copies share closure; no historical Go-string or
+// TLS private-key memory erasure is promised by this handle.
+func (p *NativeWorkerMemberCurrentAuthority) Close() error {
+	if p != nil && p.state != nil && p.state.closed != nil && !p.state.closed.Swap(true) && p.state.close != nil {
+		p.state.close()
+	}
+	return nil
+}
+
 func (p *NativeWorkerMemberCurrentAuthority) CurrentAuthority(ctx context.Context, c model.CapacityNativeWorkerAllocatorFenceContext, projectionSHA string) (NativeWorkerMemberVerifiedFence, error) {
 	var zero NativeWorkerMemberVerifiedFence
 	if p == nil || !p.state.usable() || ctx == nil || ctx.Err() != nil || !nativeReadinessSHA(projectionSHA) {
@@ -240,6 +262,11 @@ func nativeMemberCloneVerifiedFence(f NativeWorkerMemberVerifiedFence) NativeWor
 	}
 	s := *f.state
 	s.Projection = nativeMemberCloneProjection(s.Projection)
+	var e error
+	s.revisions, e = nativeMemberRevisionCutClone(s.revisions)
+	if e != nil {
+		return NativeWorkerMemberVerifiedFence{}
+	}
 	return NativeWorkerMemberVerifiedFence{state: &s}
 }
 
@@ -276,6 +303,9 @@ func nativeMemberVerifiedFrame(f NativeWorkerMemberVerifiedFence, c model.Capaci
 			return false
 		}
 	}
+	if !nativeMemberCurrentRevisionFrame(owner, s, now) {
+		return false
+	}
 	return true
 }
 
@@ -305,6 +335,9 @@ func (st *nativeMemberStoreState) currentCut(ctx context.Context, a model.Capaci
 	}
 	projection := nativeMemberCloneProjection(verified.state.Projection)
 	authority.FenceObjects, authority.Enforcement, authority.LegacyControllers = projection.Objects, projection.Enforcement, projection.LegacyControllers
+	if nativeMemberCurrentRevisionAuthority(&authority, verified.state.revisions) != nil {
+		return out, errNativeMember
+	}
 	ownedFence := nativeMemberProjection(fence)
 	fence.Objects, fence.Enforcement, fence.LegacyControllers = ownedFence.Objects, ownedFence.Enforcement, ownedFence.LegacyControllers
 	out = nativeMemberCurrentCut{store: st, context: c, fence: fence, verified: nativeMemberCloneVerifiedFence(verified), authority: authority, factory: verified.state.owner}
@@ -324,8 +357,20 @@ func (st *nativeMemberStoreState) currentCutValid(a model.CapacityNativeWorkerAt
 	if e != nil || st.sealed.Load() || cut.store != st || cut.factory != nativeMemberRuntimeAuthorityOwner(st.runtime) || cut.context.AttemptID != a.ID.String() || cut.context.CreatorPermitID != a.ID.String() || cut.context.PolicyID != a.PolicyID.String() || cut.context.PolicyChecksum != a.PolicyChecksum || cut.context.CoreSourceCommit != a.SourceCommit || cut.context.IntentGeneration != a.Generation || cut.context.FencingToken != a.FencingToken || !nativeMemberVerifiedFrame(cut.verified, cut.context, nativeMemberProjectionSHA(nativeMemberProjection(cut.fence)), cut.factory, now) {
 		return errNativeMember
 	}
-	if cut.verified.state.SystemSourceCommit != st.authority.SystemSourceCommit || cut.verified.state.WorkloadSnapshotSHA256 != nativeMemberWorkloadSnapshotSHA(st.authority) || !capacity.NativeWorkerMemberCurrentFenceValid(p, cut.context, cut.fence, cut.authority, now) {
+	if cut.verified.state.SystemSourceCommit != st.authority.SystemSourceCommit || cut.verified.state.revisions == nil && cut.verified.state.WorkloadSnapshotSHA256 != nativeMemberWorkloadSnapshotSHA(st.authority) || !capacity.NativeWorkerMemberCurrentFenceValid(p, cut.context, cut.fence, cut.authority, now) {
 		return errNativeMember
+	}
+	if revisions := cut.verified.state.revisions; revisions != nil {
+		if !nativeMemberRevisionLineageMatches(revisions, cut.authority.RevisionLineage) {
+			return errNativeMember
+		}
+		contracts := make([]string, 0, len(revisions.Binding.StableContracts))
+		for _, contract := range revisions.Binding.StableContracts {
+			contracts = append(contracts, contract.ID)
+		}
+		if !reflect.DeepEqual(contracts, cut.authority.WorkloadContracts) {
+			return errNativeMember
+		}
 	}
 	return nil
 }
@@ -334,7 +379,7 @@ func nativeMemberCurrentFactsEnd(p model.CapacityPolicySpec, a model.CapacityNat
 	if f.cut.verified.state == nil {
 		return time.Time{}
 	}
-	return nativeMemberMin(nativeMemberEffectiveFactsEnd(p, a, f.facts), f.cut.verified.state.ValidUntil)
+	return nativeMemberMin(nativeMemberEffectiveFactsEnd(p, a, f.facts), f.cut.verified.state.ValidUntil, nativeMemberCurrentRevisionFactsEnd(f))
 }
 
 func (st *nativeMemberStoreState) currentFacts(ctx context.Context, a model.CapacityNativeWorkerAttempt, c model.CapacityNativeWorkerMemberContext) (nativeMemberCurrentFacts, error) {
@@ -422,7 +467,7 @@ func nativeMemberCurrentObservationEnd(p model.CapacityPolicySpec, f nativeMembe
 		}
 		end = nativeMemberMin(end, at.Add(age))
 	}
-	return end
+	return nativeMemberMin(end, nativeMemberCurrentRevisionFactsEnd(f))
 }
 
 func nativeMemberOwnedFacts(f capacity.NativeWorkerMemberFacts) (capacity.NativeWorkerMemberFacts, error) {
@@ -471,6 +516,9 @@ func (st *nativeMemberStoreState) currentCutTx(ctx context.Context, tx *sql.Tx, 
 	var raw []byte
 	var parent nativeWorkerCommandContext
 	if e := tx.QueryRowContext(ctx, `SELECT record FROM public.capacity_native_worker_command_contexts WHERE attempt_id=$1`, a.ID).Scan(&raw); e != nil || json.Unmarshal(raw, &parent) != nil || parent.AttemptID != a.ID || parent.PolicyID != a.PolicyID || parent.PolicyChecksum != a.PolicyChecksum || parent.Namespace != a.Namespace || parent.Generation != a.Generation || parent.FencingToken != a.FencingToken || !capacity.NativeWorkerSameExecution(parent.Execution, a.Execution) || !parent.ExpiresAt.Equal(cut.context.NotAfter) {
+		return now, errNativeMember
+	}
+	if cut.verified.state == nil || !cut.factory.usable() || nativeMemberRevisionCutLocksTx(ctx, tx, st.policy, cut.factory.ownerScopeSHA256, cut.verified.state.revisions) != nil {
 		return now, errNativeMember
 	}
 	if e := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || st.currentCutValid(a, cut, now) != nil {

@@ -6,7 +6,7 @@ tracked** (see `AGENTS.md` § Spec-driven docs). The domain-wide model is define
 monorepo root `docs/adr/0001-adopt-adr-plus-scratch-model.md`. To change a decision, write a
 NEW ADR that supersedes the old one; never edit an Accepted ADR's Decision.
 
-**119 decisions.**
+**120 decisions.**
 
 | ADR | Title | Status | Date | Scope |
 |-----|-------|--------|------|-------|
@@ -200,3 +200,4 @@ NEW ADR that supersedes the old one; never edit an Accepted ADR's Decision.
 
 | [0151](0151-bind-native-placement-and-member-retirement-to-one-effect-permits.md) | Bind Native placement and member retirement to one-effect permits | Proposed | 2026-11-28 | Core Native placement and member retirement |
 | [0152](0152-consume-independently-verified-current-native-authority.md) | Consume independently verified current Native authority | Proposed | 2026-11-28 | Core Native current-authority consumption and private transaction seals |
+| [0153](0153-seal-native-workload-revisions-to-approved-history.md) | Seal Native workload revisions to signed monotonic approval history | Proposed | 2026-11-28 | Core Native approved workload revisions and private current authority |
