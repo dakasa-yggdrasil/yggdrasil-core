@@ -68,6 +68,7 @@ type nativeAdmittedPGRuntime struct {
 	pauseProviderFacts                                      atomic.Bool
 	providerCutAge                                          time.Duration
 	providerResult                                          chan error
+	candidateLabelFault                                     string
 }
 type nativeAdmittedPGNetwork struct {
 	*networkPGRuntime
@@ -362,7 +363,20 @@ func (r *nativeAdmittedPGRuntime) Facts(ctx context.Context, a model.CapacityNat
 	if nodeGone {
 		phase.CandidateAbsenceProven = true
 	} else {
-		phase.Candidates = append(phase.Candidates, model.CapacityNativeWorkerPhaseCandidate{NodeName: c.Node.Name, NodeUID: a.NodeUID, NodeResourceVersion: "node-1", ProviderID: a.Physical.ProviderID, PoolUIDLabel: pool.PoolUID, Ready: true, Unschedulable: cordoned, Heartbeat: model.CapacityNativeWorkerPhaseHeartbeat{Present: true, Fresh: true, UID: uuid.NewString(), ResourceVersion: "heartbeat-1", ObservedAt: now}, AllocatableKnown: true, AllocatableMilliCPU: 1000, AllocatableMemoryBytes: 1 << 30, Taints: []model.CapacityNativeWorkerPhaseTaint{{Key: capacity.NativeWorkerReservedTaint, Value: pool.PoolUID, Effect: "NoSchedule"}}, Addresses: []model.CapacityNativeWorkerPhaseAddress{{Type: "InternalIP", Address: a.OverlayIPv4}}, Registrations: append([]model.CapacityNativeWorkerRegistryEntry{}, phase.Registrations...)})
+		candidate := model.CapacityNativeWorkerPhaseCandidate{NodeName: c.Node.Name, NodeUID: a.NodeUID, NodeResourceVersion: "node-1", ProviderID: a.Physical.ProviderID, PoolUIDLabel: pool.PoolUID, CreationProofSHA256Label: a.BirthSHA256, ProfileLabel: a.Profile, PhysicalSpecSHA256Label: a.PhysicalSpecSHA256, PolicyIDLabel: a.PolicyID.String(), Ready: true, Unschedulable: cordoned, Heartbeat: model.CapacityNativeWorkerPhaseHeartbeat{Present: true, Fresh: true, UID: uuid.NewString(), ResourceVersion: "heartbeat-1", ObservedAt: now}, AllocatableKnown: true, AllocatableMilliCPU: 1000, AllocatableMemoryBytes: 1 << 30, Taints: []model.CapacityNativeWorkerPhaseTaint{{Key: capacity.NativeWorkerReservedTaint, Value: pool.PoolUID, Effect: "NoSchedule"}}, Addresses: []model.CapacityNativeWorkerPhaseAddress{{Type: "InternalIP", Address: a.OverlayIPv4}}, Registrations: append([]model.CapacityNativeWorkerRegistryEntry{}, phase.Registrations...)}
+		// These are synthetic reads of the SAME admitted Attempt's immutable
+		// Node labels, not labels inferred or authorized by retirement.
+		switch r.candidateLabelFault {
+		case "node-label-birth":
+			candidate.CreationProofSHA256Label = ""
+		case "node-label-profile":
+			candidate.ProfileLabel = ""
+		case "node-label-physical":
+			candidate.PhysicalSpecSHA256Label = ""
+		case "node-label-policy":
+			candidate.PolicyIDLabel = ""
+		}
+		phase.Candidates = append(phase.Candidates, candidate)
 	}
 	pods := []model.CapacityNativeWorkerMemberPodFact{}
 	if !podGone {
@@ -625,7 +639,7 @@ func TestNativeMemberAdmittedRetirementPostgresAbsentRegistrationRequiresOwnObse
 }
 
 func TestNativeMemberAdmittedRetirementPostgresMissingOriginalReboundAndPDBHold(t *testing.T) {
-	for _, fault := range []string{"missing-original", "rebound", "pdb"} {
+	for _, fault := range []string{"missing-original", "rebound", "pdb", "node-label-birth", "node-label-profile", "node-label-physical", "node-label-policy"} {
 		t.Run(fault, func(t *testing.T) {
 			f := nativeAdmittedPGFixture(t)
 			switch fault {
@@ -635,6 +649,8 @@ func TestNativeMemberAdmittedRetirementPostgresMissingOriginalReboundAndPDBHold(
 				f.runtime.pressure.Store(true)
 			case "pdb":
 				f.runtime.pdbDenied.Store(true)
+			default:
+				f.runtime.candidateLabelFault = fault
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
@@ -644,6 +660,9 @@ func TestNativeMemberAdmittedRetirementPostgresMissingOriginalReboundAndPDBHold(
 			calls := f.runtime.providerCalls.Load()
 			if fault == "missing-original" && calls != 1 || fault != "missing-original" && calls != 0 {
 				t.Fatal("provider mutation crossed the safety gate", calls, f.diagnostic(t))
+			}
+			if strings.HasPrefix(fault, "node-label-") && f.runtime.memberCalls.Load() != 0 {
+				t.Fatal("incomplete admitted Node identity reached the first cordon send", f.diagnostic(t))
 			}
 			f.runtime.mu.Lock()
 			nodeGone, registryGone := f.runtime.nodeGone, f.runtime.registryGone

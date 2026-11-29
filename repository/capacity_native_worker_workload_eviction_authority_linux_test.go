@@ -206,7 +206,14 @@ func nativeWorkloadAuthorityRawFixture(t *testing.T, policy model.Manifest, read
 		ContractID    string                                          `json:"contract_id"`
 		SignedCatalog model.CapacityNativeWorkerSignedRevisionCatalog `json:"signed_catalog"`
 	}{nativeMemberInstallerCatalogReadKind, backend.ID, contextSHA, times(2), times(3), f.contract.ID, revision.signed}
-	put(nativeMemberInstallerCatalogOriginalID(f.contract.ID), nativeMemberInstallerCatalogReadKind, backend.ID, nativeMemberOwnerFiveJSON(t, catalog))
+	catalogRaw, err := json.Marshal(catalog)
+	if err != nil {
+		t.Fatal("synthetic signed catalog encoding", err)
+	}
+	if _, _, _, _, err := nativeMemberInstallerVerifyCatalog(catalogRaw, backend.ID, contextSHA, f.contract.ID, d.RealmUID, d.PoolUID, f.binding, catalog.CompletedAt, 30*time.Second); err != nil {
+		t.Fatal("synthetic signed catalog wire prerequisite", err)
+	}
+	put(nativeMemberInstallerCatalogOriginalID(f.contract.ID), nativeMemberInstallerCatalogReadKind, backend.ID, catalogRaw)
 	boot := uuid.NewString()
 	for i, phase := range []string{"before", "after"} {
 		n := 4 + i*7
@@ -680,7 +687,11 @@ func TestNativeWorkloadAuthorityRefusesResignedRawSubstitutionAndOrphans(t *test
 				rf := nativeRevisionTestFixture{binding: f.binding, signed: v.SignedCatalog, key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{17}, 32))}
 				nativeRevisionSign(t, &rf)
 				v.SignedCatalog = rf.signed
-				leaf.raw = nativeMemberOwnerFiveJSON(t, v)
+				catalogRaw, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal("synthetic expired catalog encoding", err)
+				}
+				leaf.raw = catalogRaw
 				f.leaves[id] = leaf
 			case "pagination":
 				id := nativeMemberInstallerWorkloadID("after", f.context.Namespace, "replicasets") + "/page-000"

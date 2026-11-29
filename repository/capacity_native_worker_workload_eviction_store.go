@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -161,8 +160,16 @@ func (s *CapacityNativeWorkerWorkloadEvictionStore) usable(effect bool) (*native
 }
 
 func nativeWorkloadJSONEqual(a, b []byte) bool {
-	var av, bv any
-	return capacity.DecodeNativeCapacity(a, &av) == nil && capacity.DecodeNativeCapacity(b, &bv) == nil && reflect.DeepEqual(av, bv)
+	// PostgreSQL JSONB changes whitespace and key order. Decode the original
+	// JSON, not the base64 encoding produced by json.Marshal on a byte slice.
+	// The existing archive canonicalizer preserves json.Number precision.
+	var av, bv json.RawMessage
+	if capacity.DecodeNativeCapacity(json.RawMessage(a), &av) != nil ||
+		capacity.DecodeNativeCapacity(json.RawMessage(b), &bv) != nil {
+		return false
+	}
+	sha := nativeCanonicalArchiveSHA(av)
+	return sha != "" && sha == nativeCanonicalArchiveSHA(bv)
 }
 
 func nativeWorkloadCatalogSupports(spec model.IntegrationTypeManifestSpec, op string) bool {
