@@ -1,8 +1,39 @@
 # Documentation freshness
 
-verified_at_commit: aca0f1f2c9c852f161dfec13c9329b7d059bfd14
-verified_diff_sha256: 37ad76597caa9f6597d1c297e7325a9af9fa5c54fc7d3cb6d6725e5d65352a25
+verified_at_commit: 3d57cf78a1ed3a4a5b69a7b1af45d5cf82352a08
+verified_diff_sha256: 8bbe3a6bf13a3946a837d18b4f3301bb6b02dc2563e6d83dd97e57b10510c49e
 reconciler_schema: 1
+
+Current packaging review: the existing protected local Native installation
+CLI is now built with CGO disabled and an explicit VCS stamp, and included as
+/app/yggdrasil in the same future image as the unchanged server. The Docker
+and release checks include its actual ELF architecture, exact Source revision
+and unmodified stamp on both amd64 and arm64. Existing helpers, default server
+entrypoint, worker alias and candidate/tag promotion behavior remain intact.
+The additional network-isolated CI commands require normal help and a held
+installation READ with fixed public synthetic command/digest pins and an
+invalid /dev/null protected config before any DSN read, DB or provider client.
+They are authored CI vectors, not a local execution or qualified new image.
+
+The actual installed development/modified CLI remains SHA256
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7.
+Its real schema-one plan now selects seven reviews: machine context, service
+config, README, freshness, repository summary, service contract and ADR index.
+The service config and README retain the existing server/local-development
+contract; SVC keeps its exact accepted evidence and independent prior reviews.
+The runtime Go sources, census generator, source inventory and public/internal
+interface facts are unchanged by these Dockerfile/shell/workflow edits. Do not
+invent new census records or refresh unrelated evidence hashes. The ADR index
+requires no row change because this packaging repair adds no ADR. Actual ai all
+outputs and all ten current input hashes are retained with their real Source
+and dirty provenance. Signing and ordinary hooks remain enabled; current default
+hooks contain only samples, so no test skip or bypass is needed. All tests,
+builds and image execution belong to CI. No runtime adoption is implied.
+
+## CI5 preparation review (historical)
+
+Previous reviewed Source: aca0f1f2c9c852f161dfec13c9329b7d059bfd14.
+Previous Source diff: 37ad76597caa9f6597d1c297e7325a9af9fa5c54fc7d3cb6d6725e5d65352a25.
 
 Current successor review: retained CI4 originals show both WholeFive controls
 crossed credential inventory and then refused provider isolation. A bounded

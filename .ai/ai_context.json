@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-28T21:01:00-03:00",
+  "generated_at": "2026-11-28T22:16:28-03:00",
   "primary_language": "go",
   "languages": {
     ".go": 1974,
@@ -11,7 +11,7 @@
     ".yml": 41
   },
   "provenance": {
-    "commit": "aca0f1f2c9c852f161dfec13c9329b7d059bfd14",
+    "commit": "3d57cf78a1ed3a4a5b69a7b1af45d5cf82352a08",
     "dirty": true,
     "files": [
       {
@@ -40,7 +40,7 @@
       },
       {
         "path": "Dockerfile",
-        "sha256": "66d283d2b3bc001e38953066984fea774e2a366c7c4810c8cfa697e46d400e43"
+        "sha256": "a9d317bbacafb16caca6d70afa153a63e92096d7c1e7c73011a0c43811c6879f"
       },
       {
         "path": "Dockerfile.dev",
