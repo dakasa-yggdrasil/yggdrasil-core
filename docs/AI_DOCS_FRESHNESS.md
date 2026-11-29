@@ -1,8 +1,46 @@
 # Documentation freshness
 
-verified_at_commit: 1b04b6318782f897cb0efcf342716cd79de14e5a
-verified_diff_sha256: 68d6635def266a739873cde8953016fc084bf1ea0a8d807d4e017e426ac6f3c2
+verified_at_commit: 8f801123389ed100cf3927973882e97f47914c93
+verified_diff_sha256: e987c417f66742b22b014372c82a3e4d9805f249a96d53a05017339118a07938
 reconciler_schema: 1
+
+Current CI4 completed all 56 checks with 53 successes, 2 failures and 1 expected
+publisher skip. All 131 unit and 2 ownership roots passed; each PostgreSQL 16/17 run executed
+all 34 roots with 30 passes and 4 admitted retirement failures. Installed controls separately
+completed 44 matrix executions with 44 passes. All original failures and receipts
+remain immutable; no CI5 or live runtime qualification is claimed here.
+
+The admitted provider producer now canonicalizes only an inherited context
+deadline to UTC before selecting its minimum. The instant and original cap
+remain unchanged, while the existing strict UTC validator remains intact.
+The complete positive Store chain uses an explicit FixedZone deadline at the
+same 20-second budget. Both retained wrapper and provider JSON deadlines must
+equal the original UTC RFC3339Nano string, without timestamp precision loss.
+All prior terminal-Pod, same-parent, one-send, original custody, absent-entry,
+PDB and rebound assertions remain unchanged.
+
+Schema 122 stores the permit lifetime in immutable context.not_after. The
+final-clock fixture reads that actual JSON timestamp instead of a nonexistent
+column. Its original two-second evidence cap, actual manifest lock waiter,
+post-lock database clock and zero-token/send assertions remain unchanged.
+No API, migration, UTC predicate, current-cut lock or expiry rule changed.
+
+The independent two-path causal Source peer closed before publication.
+The textual census retains 1101 production paths with 1100 unchanged facts;
+only the admitted provider file hash changes. Interface counts and all 29
+service evidence pins remain aligned. The 138-row ADR index and Proposed
+0154/0155 require no new contract decision. Select-only coverage remains 131
+unit, 34 PostgreSQL roots per 16/17 and 2 ownership (167 distinct/201 matrix
+intended). No test, compiler/build, analyzer, SQL, product or provider ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the real schema-one five-target Source plan and
+ai all outputs, retaining ten actual input hashes and dirty=true provenance.
+The service contract was updated with Source; the ADR index is already fresh.
+Source/head plans must retain the same source-diff digest. Every normal CI5
+gate remains required. This metadata grants no Native capacity or adoption.
+
+## CI3 causal review (historical)
 
 Current CI3 causal review preserves its actual130 unit executions (125pass,
 5fail) and each PostgreSQL16/17 selection (34run,26pass,8fail). The network and
