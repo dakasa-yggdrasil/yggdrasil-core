@@ -22,8 +22,9 @@ import (
 // The optional main file contains only this protected reference. The referenced
 // member file has its own complete Source/policy/role/TLS/whole-file pin.
 type nativeWorkerMemberFiles struct {
-	File   string `json:"file"`
-	SHA256 string `json:"sha256"`
+	File      string                                       `json:"file"`
+	SHA256    string                                       `json:"sha256"`
+	Installer *repository.NativeWorkerMemberInstallerFiles `json:"installer,omitempty"`
 }
 
 type nativeWorkerMemberOwner struct {
@@ -32,6 +33,7 @@ type nativeWorkerMemberOwner struct {
 	runtime   *repository.NativeWorkerConcreteMemberRuntime
 	listeners []*httpapi.NativeWorkerMemberListener
 	clients   []*capacity.NativeWorkerRPCClient
+	authority *repository.NativeWorkerMemberCurrentAuthority
 	closed    bool
 	closeErr  error
 }
@@ -75,9 +77,15 @@ func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Ma
 		}
 		return message.NewProtectedNativeWorkerPhaseReadFunc(db, conn, phase)(call, b, provider, birth)
 	}
-	// The independent custody/semantic-verifier factory is not installed yet.
-	// Its absence preserves historical receiving but holds every new authority.
-	o.runtime, e = repository.NewNativeWorkerConcreteMemberRuntime(repository.NativeWorkerMemberRuntimeConfig{DB: db, Policy: policy, Workers: workers, PhaseRead: readPhase, Ports: ports, CurrentAuthority: nil})
+	if files.Installer != nil {
+		o.authority, e = repository.NewNativeWorkerMemberCurrentAuthorityFromProtectedFile(ctx, db, policy, files.File, files.SHA256, *files.Installer)
+		if e != nil {
+			return nil, errNativeWorkerInstallation
+		}
+	}
+	// Absence keeps the historical nil/HOLD path. Only the concrete protected
+	// verifier installs this borrowed port; startup Authority is not its proof.
+	o.runtime, e = repository.NewNativeWorkerConcreteMemberRuntime(repository.NativeWorkerMemberRuntimeConfig{DB: db, Policy: policy, Workers: workers, PhaseRead: readPhase, Ports: ports, CurrentAuthority: o.authority})
 	if e != nil {
 		return nil, errNativeWorkerInstallation
 	}
@@ -112,7 +120,11 @@ func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Ma
 			transport.BearerTokenSHA256 = f.BearerTokenSHA256
 		}
 		backend := nativeWorkerMemberBackend{store: o.store, caller: repository.NativeWorkerMemberCaller{Role: cb.Role, Binding: material.Binding}}
-		listener, e := httpapi.NewNativeWorkerMemberListener(httpapi.NativeWorkerMemberListenerConfig{Role: cb.Role, Transport: transport, StockProfileSourceCommit: cb.StockProfileSourceCommit, StockProfileSHA256: cb.StockProfileSHA256}, backend)
+		revisionBindingSHA := ""
+		if cb.Role == repository.NativeMemberWriterRole || cb.Role == repository.NativeMemberReaderRole || cb.Role == repository.NativeMemberControllerRole {
+			revisionBindingSHA = o.authority.RevisionBindingSHA256()
+		}
+		listener, e := httpapi.NewNativeWorkerMemberListener(httpapi.NativeWorkerMemberListenerConfig{Role: cb.Role, Transport: transport, StockProfileSourceCommit: cb.StockProfileSourceCommit, StockProfileSHA256: cb.StockProfileSHA256, ApprovedRevisionBindingSHA256: revisionBindingSHA}, backend)
 		if key, yes := material.Certificate.PrivateKey.(ed25519.PrivateKey); yes {
 			clear(key)
 		}
@@ -175,6 +187,12 @@ func (o *nativeWorkerMemberOwner) Close() error {
 	}
 	if o.runtime != nil {
 		if e := o.runtime.Close(); e != nil {
+			o.closeErr = errors.Join(e, runtime.ErrDependencyShutdownHeld)
+			return o.closeErr
+		}
+	}
+	if o.authority != nil {
+		if e := o.authority.Close(); e != nil {
 			o.closeErr = errors.Join(e, runtime.ErrDependencyShutdownHeld)
 			return o.closeErr
 		}

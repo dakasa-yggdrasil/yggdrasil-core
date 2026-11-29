@@ -571,6 +571,26 @@
       "line": 97
     },
     {
+      "argument_expression": "bounded, http.MethodGet, u.String(), nil",
+      "argument_sha256": "48d7d9e4eae1dfbe8a9135378d5f9e7fe47fc7f686a235010af8d7778416bd12",
+      "build_constraint": "default",
+      "callee": "http.NewRequestWithContext",
+      "expression_complete": true,
+      "file": "repository/capacity_native_worker_member_installer_verify_http.go",
+      "function": "custody",
+      "line": 168
+    },
+    {
+      "argument_expression": "req",
+      "argument_sha256": "c3f7bdf537c46724392c4428e47e04c148c56966190c3c9ed92114800c9f35bb",
+      "build_constraint": "default",
+      "callee": "client.Do",
+      "expression_complete": true,
+      "file": "repository/capacity_native_worker_member_installer_verify_http.go",
+      "function": "custody",
+      "line": 179
+    },
+    {
       "argument_expression": "call, method, target, nil",
       "argument_sha256": "a1d88c4e9ee5afee8eba92781841dd6da64de22fbb90db133df0d0d7bfaa2807",
       "build_constraint": "default",

@@ -28,6 +28,9 @@ type NativeWorkerMemberAuthority struct {
 	KubeletVersion        string
 	AgentConfigPath       string
 	ConfiguredKubeletArgs []string
+	// Non-nil only for the independently verified v2 catalog cut. V1 keeps
+	// its original one-lineage-per-contract checks and JSON bytes unchanged.
+	RevisionLineage map[string][]model.CapacityNativeWorkerMemberController `json:"revision_lineage,omitempty"`
 }
 
 // Facts have an effective expiry which is capped by EVERY original observation

@@ -30,6 +30,8 @@ type NativeWorkerMemberListenerConfig struct {
 	Transport                NativeWorkerProbeResourceListenerConfig
 	StockProfileSourceCommit string
 	StockProfileSHA256       string
+	// Derived from the verified protected v2 binding, never from HTTP input.
+	ApprovedRevisionBindingSHA256 string
 }
 
 func (NativeWorkerMemberListenerConfig) String() string {
@@ -79,6 +81,11 @@ func NewNativeWorkerMemberListener(c NativeWorkerMemberListenerConfig, backend N
 
 // Source injection is private to deterministic CI, never an HTTP or env input.
 func newNativeWorkerMemberListener(c NativeWorkerMemberListenerConfig, backend NativeWorkerMemberCallbacks, source string) (*NativeWorkerMemberListener, error) {
+	if c.ApprovedRevisionBindingSHA256 != "" {
+		if !nativeProbeResourceSHA.MatchString(c.ApprovedRevisionBindingSHA256) || c.ApprovedRevisionBindingSHA256 == strings.Repeat("0", 64) || (c.Role != "kube_member_writer" && c.Role != "kube_member_reader" && c.Role != "member_controller") {
+			return nil, errNativeMemberListener
+		}
+	}
 	if backend == nil || reflect.ValueOf(backend).Kind() == reflect.Pointer && reflect.ValueOf(backend).IsNil() {
 		return nil, errNativeMemberListener
 	}
@@ -175,7 +182,14 @@ func (s *nativeMemberListenerState) contextBound(c model.CapacityNativeWorkerMem
 	return false
 }
 func (s *nativeMemberListenerState) readBound(out model.CapacityNativeWorkerMemberRead, in model.CapacityNativeWorkerMemberSelectors) bool {
-	if out.Schema != model.CapacityNativeWorkerMemberReadSchema || out.BindingName != in.BindingName || out.MutationPermitted || !s.contextBound(out.Context, in) {
+	if out.Schema == model.CapacityNativeWorkerMemberRevisionReadSchema {
+		if s.config.ApprovedRevisionBindingSHA256 == "" || out.ApprovalBindingSHA256 != s.config.ApprovedRevisionBindingSHA256 || len(out.WorkloadApprovals) > 64 || len(out.WorkloadApprovals) == 0 && out.Redeemable || (out.Context.WorkloadRevision == nil) != (out.OriginalWorkloadApproval == nil) {
+			return false
+		}
+	} else if out.Schema != model.CapacityNativeWorkerMemberReadSchema || out.ApprovalBindingSHA256 != "" || out.WorkloadApprovals != nil || out.OriginalWorkloadApproval != nil {
+		return false
+	}
+	if out.BindingName != in.BindingName || out.MutationPermitted || !s.contextBound(out.Context, in) {
 		return false
 	}
 	if s.config.Role == "kube_member_reader" {
@@ -307,7 +321,7 @@ func (s *nativeMemberListenerState) handle(w http.ResponseWriter, r *http.Reques
 			} else {
 				out, err = s.backend.Read(r.Context(), in)
 			}
-			if err != nil || !s.readBound(out, in) {
+			if err != nil || !s.readBound(out, in) || action == "read" && s.config.ApprovedRevisionBindingSHA256 != "" && out.Schema != model.CapacityNativeWorkerMemberRevisionReadSchema {
 				s.refuse(w, http.StatusServiceUnavailable)
 				return
 			}
@@ -339,7 +353,11 @@ func (s *nativeMemberListenerState) handle(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer clear(output)
-	if err != nil || len(output) > model.CapacityNativeWorkerMemberMaxReceiveBytes || r.Context().Err() != nil {
+	outputLimit := model.CapacityNativeWorkerMemberMaxReceiveBytes
+	if action == "read" && s.config.ApprovedRevisionBindingSHA256 != "" {
+		outputLimit = model.CapacityNativeWorkerMemberRevisionReadMaxBytes
+	}
+	if err != nil || len(output) > outputLimit || r.Context().Err() != nil {
 		s.refuse(w, http.StatusServiceUnavailable)
 		return
 	}

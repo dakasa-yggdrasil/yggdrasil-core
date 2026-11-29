@@ -1,8 +1,210 @@
 # Documentation freshness
 
-verified_at_commit: ec858fef72a780c0cff3ed7c74cf71c70c2b0b1e
-verified_diff_sha256: 7cacd67de89262c30a163ac44390eb3a67ef026826cc69da5b2d7414502b792e
+verified_at_commit: 3d57cf78a1ed3a4a5b69a7b1af45d5cf82352a08
+verified_diff_sha256: 8bbe3a6bf13a3946a837d18b4f3301bb6b02dc2563e6d83dd97e57b10510c49e
 reconciler_schema: 1
+
+Current packaging review: the existing protected local Native installation
+CLI is now built with CGO disabled and an explicit VCS stamp, and included as
+/app/yggdrasil in the same future image as the unchanged server. The Docker
+and release checks include its actual ELF architecture, exact Source revision
+and unmodified stamp on both amd64 and arm64. Existing helpers, default server
+entrypoint, worker alias and candidate/tag promotion behavior remain intact.
+The additional network-isolated CI commands require normal help and a held
+installation READ with fixed public synthetic command/digest pins and an
+invalid /dev/null protected config before any DSN read, DB or provider client.
+They are authored CI vectors, not a local execution or qualified new image.
+
+The actual installed development/modified CLI remains SHA256
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7.
+Its real schema-one plan now selects seven reviews: machine context, service
+config, README, freshness, repository summary, service contract and ADR index.
+The service config and README retain the existing server/local-development
+contract; SVC keeps its exact accepted evidence and independent prior reviews.
+The runtime Go sources, census generator, source inventory and public/internal
+interface facts are unchanged by these Dockerfile/shell/workflow edits. Do not
+invent new census records or refresh unrelated evidence hashes. The ADR index
+requires no row change because this packaging repair adds no ADR. Actual ai all
+outputs and all ten current input hashes are retained with their real Source
+and dirty provenance. Signing and ordinary hooks remain enabled; current default
+hooks contain only samples, so no test skip or bypass is needed. All tests,
+builds and image execution belong to CI. No runtime adoption is implied.
+
+## CI5 preparation review (historical)
+
+Previous reviewed Source: aca0f1f2c9c852f161dfec13c9329b7d059bfd14.
+Previous Source diff: 37ad76597caa9f6597d1c297e7325a9af9fa5c54fc7d3cb6d6725e5d65352a25.
+
+Current successor review: retained CI4 originals show both WholeFive controls
+crossed credential inventory and then refused provider isolation. A bounded
+Source review found two further parsed-DER buffers cleared before chain
+verification, in provider certificates and enrollment authentication. Both
+helpers now retain their bounded original DER through verification. Two new
+actual-loopback TLS/mTLS regression roots require valid-chain acceptance and
+parseable signature-mutation refusal, with the enrollment leaf SHA repinned
+and original min clock checked. All prior controls and eleven coherent
+semantic adversaries remain unchanged. This is Source repair, not a current
+WholeFive pass; normal successor CI must execute the entire path.
+
+The REPIN-specific NEW spec is round-tripped through PostgreSQL jsonb after
+publication/row fences and the exact preimage check, in the same transaction.
+Its returned representation supplies normal validation, exact declarations,
+intended-active checksum and the closed CAS. The global checksum engine and
+OLD stored specs/checksums are unchanged. The PG history assertion now accounts
+for the actual setup Read/ReceiveRead records moving fully from CURRENT into
+HISTORY; every total is retained and unsafe/malformed reads remain forbidden.
+No SQL classifier, original expiry, authority criterion or runtime gate changed.
+
+The unchanged textual generator actually produced 1065 source records,
+61 HTTP-egress records and 73 public event records. Only the byte/hash records
+for two runtime files and five actual service-contract hashes changed. The
+select-only inventory contains 102 unit, 16 PostgreSQL and 2 ownership roots:
+120 distinct and 136 intended PostgreSQL16/17-matrix executions, with no prior
+root removed. No tests/build/compiler/analyzers/lint/vet/SQL ran locally.
+Future history-v2/backend-v3 work is design only and excluded from this Source.
+
+The actual installed development/modified CLI remains SHA256
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7,
+version dakasa dev (none). Its actual plan/ai all provenance keeps dirty=true;
+all ten input hashes and all five planned targets were reviewed against actual
+files. Prior reviews and original CI failures are preserved. Independent CI4
+long jobs continue without cancellation or rerun; every required current-head
+CI gate still must qualify. No clean/released binary, operational app-size or
+freshness capacity, provider switch, paid creation or runtime adoption is claimed.
+
+## CI4 preparation review (historical)
+
+Current successor review: retained CI3 originals report the member-history
+query SQLSTATE42725, Issue stage4 with zero authority resolver calls, refused
+whole-five positive controls, a deprecated nested EndpointSubset and two
+CodeQL quoting annotations. These failures remain preserved. Source fixes
+parenthesize JSONB extraction before subtraction, give candidate registrations
+an independent non-null list, retain parsed server DER through verification,
+and mirror the complete upstream endpoint wire fields. A direct certificate
+regression retains a valid chain and rejects a parseable signature mutation
+even with its SHA repinned. The original whole-five controls and eleven
+semantic adversaries remain unchanged; successor CI must still execute them.
+
+The two affected CEL expressions now use explicit token builders with identical
+json.Marshal-escaped literals, fragments and operand order. No suppression,
+sanitizer rule, guard predicate or System mirror is changed. CodeQL and the
+existing guard semantic gates remain required; Source review is not a pass.
+REPIN additionally requires its dedicated envelope with complete explicit NEW
+readiness producer declarations. Normal policy validation and exact comparison
+precede the same closed-policy CAS. Configuration does not qualify an image,
+prove owner facts or open admission; OLD history is retained byte-for-byte.
+
+The unchanged textual generator actually produced 1065 production source
+records, 61 HTTP-egress records and 73 public event records. Only four runtime
+file byte/hash records and five actual service-contract evidence hashes changed;
+old reviews, census rules and CI criteria remain intact. The select-only
+inventory has 100 unit, 16 PostgreSQL and 2 ownership roots: 118 distinct and
+134 intended PostgreSQL16/17-matrix executions. They are authored selections,
+not local passes. No test, build/compiler, analyzer, lint/vet or SQL ran locally.
+
+The installed CLI SHA256 remains
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7;
+version reports dakasa dev (none), with installed development/modified
+provenance. Its real schema-one plan and ai all outputs retain dirty=true.
+All ten input hashes and all five planned targets were reviewed against actual
+files. No clean/released binary, successful successor CI, runtime installation,
+provider switch, paid creation or production adoption is claimed.
+
+## CI3 preparation review (historical)
+
+Current successor review: retained CI2 originals report the exact-schema123
+mismatch, repository lint/deprecation diagnostics, a null legacy projection,
+missing tables in the shared revision fixture, and rejected whole-five/Issue
+controls. This successor preserves those failures. It updates schema evidence,
+uses the existing isolated PostgreSQL fixture, supplies the required object in
+the legacy round trip and keeps only fixed private diagnostic stages/SQLSTATE.
+Diagnostics do not repair or bypass an unknown semantic branch. The actual
+successor CI must still qualify both positive controls and every adversary.
+
+The Core/System guard expressions now share JSON-double-quoted fixed CEL
+literals and json.Marshal-quoted dynamic values without CodeQL suppression.
+Only the Scale subresource treats its omitted int32 replicas as default zero;
+missing replicas on full Deployment/ReplicaSet objects remain denied. Actual
+K3s CEL compilation, denial/zero controls and CodeQL remain required CI gates.
+
+The opt-in paged workload/zlib v2 path retains all original bytes and clocks.
+Physical 128/256KiB/8MiB/reply12MiB bounds remain; decoded grammar is limited to
+1MiB per pack, 16MiB total and 512 logical originals. Three-item pages and 128
+pages per collection are finite limits, not an operational capacity claim.
+Incomplete, oversized, stale or otherwise unqualified cuts stay HOLD.
+
+The unchanged textual generator actually produced 1065 production source
+records, 61 HTTP-egress records and 73 public event records. Only five actual
+service-contract evidence hashes changed; prior reviews and generator/checker
+criteria remain intact. The select-only inventory contains 99 unit, 16 PostgreSQL
+and 2 ownership roots: 117 distinct and 133 intended PostgreSQL16/17-matrix
+executions. No test, compiler, build, linter, analyzer or SQL ran locally.
+
+The actual installed dev/modified CLI SHA256 is
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7;
+version reports dakasa dev (none). It generated this schema-one Source plan and
+both outputs. Their original dirty=true provenance is retained and every listed
+input digest matches the actual file. All five planned targets were reviewed.
+No clean/released binary, successful current CI, production installation,
+provider switch, paid creation or runtime adoption is claimed.
+
+## Earlier successor review (historical)
+
+Current successor review: the first Draft CI stopped at three repository
+compilation diagnostics (two inaccessible DNS-rule references and one unused
+import). Their original failed jobs remain preserved; no member/PG execution
+pass is claimed for that head. This successor uses the same package-owned DNS
+rule, removes only the unused import, and includes the independently reviewed
+complete signed five-fact fixture with actual loopback TLS/mTLS and eleven
+coherent re-signed adversaries. SQL, host/process and provider facts in that
+fixture remain synthetic; it is not production or complete factory evidence.
+The heterogeneous quiescence-policy fields mirror System's dynamic-object
+access under unchanged fixed resource/UID/selector/image predicates. Actual
+K3s warning-free compilation and denial/control cases remain separate CI gates.
+
+The actual textual source generator refreshed the unchanged 1064-record census
+and matching service-contract digest without changing its criteria. The actual
+Source selector now lists 92 unit,16 PostgreSQL and2 ownership roots:110 distinct
+and126 intended PostgreSQL16/17-matrix executions. These are authored cases,
+not local passes. Actual installed dev/modified CLI plan/generation ran in the
+isolated publication worktree; all planned targets and input digests match.
+Runtime adoption and provider switching remain gated and off.
+
+## Earlier source review (historical)
+
+Reviewed the opt-in independently interpreted Native placement runtime, signed
+workload revision catalogs, exact custody and bounded local installation
+commands. The intended-active NEW checksum remains behind a closed same-ID
+admission gate until actual owner proof. Current catalog-head locks precede the
+final database clock; original receiving and retained AEAD do not renew rights.
+Independent Source review closed the real owner/enrollment/quiescence parity
+findings. Guard selectors preserve all 256 scope bits in legal base32 labels.
+No runtime installation, provider switch, production cycle or operational
+qualification is established by this Source.
+
+The unchanged textual source-census generator actually refreshed 1064 complete
+production source records, 61 HTTP-egress records and the unchanged 73 public
+event records. The two new HTTP records are the fixed tuple custody request and
+its client send; no public REST route or broker capability was added. The
+service contract, actual evidence digests, private read-v2 and local privileged
+command documentation were reviewed together. No generator/checker criterion
+or acceptance bound was weakened.
+
+The actual Source-only member selector enumerated 90 unit, 16 PostgreSQL and
+two ownership roots (108 distinct; 124 intended PostgreSQL16/17-matrix
+executions). No test or compiler ran locally. The separately authored complete
+five-fact signed/TLS fixture is excluded from this first Draft CI snapshot and
+remains a required integration gate before adoption. Current-head CI, then
+actual operator evidence, must qualify the proposed runtime.
+
+The installed dev/modified CLI with SHA256
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+actually generated this Source plan and both deterministic outputs in an
+isolated worktree without the unfinished fixture. Raw generated dirty=true
+provenance is retained; no clean released CLI is claimed. All five planned
+targets were reviewed and the three stamp fields come from that exact plan.
+
+## Prior reviews
 
 Reviewed the independently verified current Native authority consumer against
 actual fetched Main75a71b79a75bf049598e18521bb6cd32c0aa17cf. The thirty-path

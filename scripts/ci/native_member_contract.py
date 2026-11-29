@@ -15,7 +15,7 @@ PATTERNS = {
     "internal/capacity": "native_worker_member*_test.go",
     "model": "capacity_native_worker_member*_test.go",
     "addons": "native_worker_member*_test.go",
-    "controllers/httpapi": "capacity_native_worker_members_test.go",
+    "controllers/httpapi": "capacity_native_worker_member*_test.go",
     "controllers/message": "workflows_capacity_native_worker_execution_test.go",
 }
 

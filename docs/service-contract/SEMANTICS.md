@@ -113,18 +113,70 @@ SDK headers/bearers rather than treating them as stock identity. These standalon
 switch handlers are classified here, without adding fictitious mux/legacy
 intercept counts. Every body follows role/leaf/Source/scope checks. Member SDK
 selectors contain only `binding_name` and `permit_id`; read custody204 conveys
-no write or effective-config authority. The protected installer/read verifier
-is still a mandatory missing counterpart; declaration/marker/literal403 never
-qualifies current enforcement. No installed or paid-create claim follows.
+no write or effective-config authority. The optional protected installer now
+constructs the independent semantic verifier; declaration/marker/literal403
+never qualifies current enforcement. A source change does not install it or
+establish a paid-create claim.
 
 Native member authorization additionally requires a protected Go-only
-CurrentAuthority owner for the exact SDK cut. The consumer does not install a
-production verifier; nil/unbound/closed composition holds all nine authorization
+CurrentAuthority owner for the exact SDK cut. The protected file/SHA carrier may
+opt into the verifier; nil/unbound/closed composition holds all nine authorization
 lanes, including direct Facts/Observe recovery callers. Historical reads and
 original receiving do not depend on that fresh authority. Only a separately
 qualified installed owner can enable the private allocator response marker
 `native_worker_verified_current_fence_v1`; old reads omit it. No new REST route,
 integration capability, caller target or public authority field is introduced.
+
+The verifier performs only the fixed tuple-bound mTLS custody GET, outside SQL
+locks, and independently interprets the signed exact original set, owner facts,
+workload catalogs and every original clock. The private revision-aware read
+response additionally carries its exact protected approval-binding digest and
+original/current signed workload approval; old input bytes remain compatible.
+Final grants lock the same accepted catalog heads before the database clock.
+
+The protected backend contract may opt into `native_original_packs_zlib_v2`.
+Only that mode uses fixed workload LIST pages of three items, at most 128 pages
+per namespace/kind/bracket. Exact predecessor cursors, canonical queries and a
+single opaque collection resourceVersion close each complete roster; terminal,
+deleting and DaemonSet Pods remain present. Typed Go views never replace or
+reencode the retained HTTP originals. Each page request starts after its
+predecessor completes. No selector, restart or partial roster supplies coverage.
+
+After the existing custody signature and physical hashes pass, the v2 decoder
+accepts one bounded dictionary-free zlib stream containing exact original bytes.
+The decoded binary grammar is limited to 1 MiB per pack and 16 MiB total including
+direct leaves; each original remains 256 KiB and the logical set remains 512.
+Physical custody stays 128 originals, 256 KiB each, 8 MiB total and 12 MiB per reply.
+The v1 codec and its 8 MiB decoded bound remain unchanged. Missing pages, stale
+clocks, extra originals and compressed overflow hold; compression alone proves
+neither an operational cut fits nor that installation or authority exists.
+
+The shipped Cobra command `native-placement installation close|read|repin
+--config <protected-file>` is a local administrator surface, with pinned command
+identity and configuration digest in the protected environment. It initializes
+standalone SQL only, never Workers or recursive placement observation. CLOSE
+commits admission=false before bounded history reads. REPIN preserves the
+policy ID and pins the intended active NEW checksum while keeping admission
+closed; reopening requires the same ID/spec/checksum CAS after owner proof.
+These commands are distinct from the source census's three utility-script
+operation families; the complete source census includes the command file.
+
+REPIN requires its dedicated protected `native_worker_member_repin_bindings_v1`
+envelope. Its member declaration retains the startup v1 shape; the complete
+readiness-producer declaration explicitly supplies NEW probe/worker image pins
+and Source commits. Both producer Sources match the NEW descriptor Core Source.
+The member preimage checksum must match the current closed policy before normal
+policy validation, exact declaration comparison and same-ID closed CAS. Startup
+files and descriptor17 are unchanged. Declared images are not qualified artifacts
+or owner observations; independent pre-open gates still apply, and OLD history
+is never repinned.
+
+REPIN alone round-trips the proposed NEW spec through PostgreSQL jsonb in the
+same transaction after publication guards and the exact locked preimage check.
+That returned storage representation supplies normal policy validation, exact
+declaration comparison, the intended-active checksum and the closed CAS. This
+keeps the later same-ID opening on the persisted bytes; ordinary manifest
+checksum rules and OLD stored specs/checksums remain unchanged.
 
 The independently verified projection uses the existing ordered private fields
 objects, enforcement, legacy_controllers and observed_at. Its exact digest and

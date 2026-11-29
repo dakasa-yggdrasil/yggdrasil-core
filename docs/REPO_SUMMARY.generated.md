@@ -1,13 +1,13 @@
 # Repo Summary (generated)
 
-_Generated from HEAD at: 2026-11-28T13:59:40-03:00_
+_Generated from HEAD at: 2026-11-28T22:16:28-03:00_
 
 ## Languages
 
-- `.go`: 1910 files
+- `.go`: 1974 files
 - `.json`: 265 files
 - `.py`: 219 files
-- `.sql`: 124 files
+- `.sql`: 125 files
 - `.yaml`: 14 files
 - `.yml`: 41 files
 
@@ -15,7 +15,7 @@ _Generated from HEAD at: 2026-11-28T13:59:40-03:00_
 
 - API Spec: **false**  ((not configured))
 - Event Schemas: **0**  (events/contracts,docs/events/contracts)
-- DB Migrations: **120**  (db/migrations)
+- DB Migrations: **121**  (db/migrations)
 
 ## Docs
 
@@ -24,15 +24,15 @@ _Generated from HEAD at: 2026-11-28T13:59:40-03:00_
 
 ## Top Directories by File Count
 
-- repository: 543 files (7742.2 KB)
-- controllers/httpapi: 286 files (2941.3 KB)
+- repository: 604 files (8533.0 KB)
+- controllers/httpapi: 287 files (2947.5 KB)
 - controllers/message: 236 files (1998.5 KB)
-- internal/capacity: 213 files (2192.4 KB)
-- db/migrations: 120 files (1698.6 KB)
-- model: 119 files (654.6 KB)
+- internal/capacity: 213 files (2193.8 KB)
+- db/migrations: 121 files (1703.2 KB)
+- model: 120 files (661.7 KB)
 - manifest: 70 files (407.6 KB)
 - ops/network-guardian/tests: 67 files (1413.4 KB)
-- addons: 63 files (412.3 KB)
+- addons: 63 files (413.2 KB)
 - internal/capacitynativeqemu: 47 files (308.6 KB)
 - ops/network-guardian/rollout: 40 files (2647.0 KB)
 - cmd/native-guest-lifecycle-fixture: 29 files (268.5 KB)

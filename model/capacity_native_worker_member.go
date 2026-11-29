@@ -99,17 +99,21 @@ type CapacityNativeWorkerMemberContext struct {
 	PhysicalAbsenceEvidenceSHA256 string                             `json:"physical_absence_evidence_sha256"`
 	NodeAbsenceEvidenceSHA256     string                             `json:"node_absence_evidence_sha256"`
 	NotAfter                      time.Time                          `json:"not_after"`
+	WorkloadRevision              *CapacityNativeWorkerRevisionSeal  `json:"workload_revision,omitempty"`
 }
 
 // Read is a closed non-authorizing projection. Reader always sees Redeemable=false.
 type CapacityNativeWorkerMemberRead struct {
-	ReadID            string                            `json:"read_id"`
-	Schema            string                            `json:"schema"`
-	BindingName       string                            `json:"binding_name"`
-	Context           CapacityNativeWorkerMemberContext `json:"context"`
-	State             string                            `json:"state"`
-	Redeemable        bool                              `json:"redeemable"`
-	MutationPermitted bool                              `json:"mutation_permitted"`
+	ReadID                   string                                      `json:"read_id"`
+	Schema                   string                                      `json:"schema"`
+	BindingName              string                                      `json:"binding_name"`
+	Context                  CapacityNativeWorkerMemberContext           `json:"context"`
+	State                    string                                      `json:"state"`
+	Redeemable               bool                                        `json:"redeemable"`
+	MutationPermitted        bool                                        `json:"mutation_permitted"`
+	WorkloadApprovals        []CapacityNativeWorkerSignedRevisionCatalog `json:"workload_approvals,omitempty"`
+	ApprovalBindingSHA256    string                                      `json:"approval_binding_sha256,omitempty"`
+	OriginalWorkloadApproval *CapacityNativeWorkerSignedRevisionCatalog  `json:"original_workload_approval,omitempty"`
 }
 
 // Only original successful Redeem returns this explicitly private representation.
@@ -182,6 +186,7 @@ type CapacityNativeWorkerMemberPodFact struct {
 	Mirror                   bool                                   `json:"mirror"`
 	StorageKinds             []string                               `json:"storage_kinds"`
 	VolumeAttachmentsPresent bool                                   `json:"volume_attachments_present"`
+	WorkloadRevisionSHA256   string                                 `json:"workload_revision_sha256,omitempty"`
 }
 type CapacityNativeWorkerKubeConfigurationObservation struct {
 	Schema               string    `json:"schema"`

@@ -34,6 +34,7 @@ type nativeMemberAuthoritySealPayload struct {
 	CustodyReference       string                                              `json:"custody_reference"`
 	WorkloadSnapshotSHA256 string                                              `json:"workload_snapshot_sha256"`
 	ValidUntil             time.Time                                           `json:"valid_until"`
+	Revisions              json.RawMessage                                     `json:"revisions,omitempty"`
 }
 
 func (nativeMemberAuthoritySeal) Format(s fmt.State, _ rune) {
@@ -77,7 +78,13 @@ func (st *nativeMemberStoreState) sealCurrentCutTx(ctx context.Context, tx *sql.
 		return e
 	}
 	v := cut.verified.state
+	revisions, e := nativeMemberCurrentRevisionBytes(v.revisions)
+	if e != nil {
+		return e
+	}
+	defer clear(revisions)
 	payload := nativeMemberAuthoritySealPayload{Schema: nativeMemberAuthoritySealSchema, Lane: lane, MemberContextSHA256: nativeMemberDigest(c), FenceContext: cut.context, FenceContextSHA256: v.ContextSHA256, Fence: cut.fence, Projection: projection, ProjectionSHA256: v.ProjectionSHA256, OwnerScopeSHA256: v.OwnerScopeSHA256, SystemSourceCommit: v.SystemSourceCommit, CustodyReference: v.CustodyReference, WorkloadSnapshotSHA256: v.WorkloadSnapshotSHA256, ValidUntil: v.ValidUntil}
+	payload.Revisions = revisions
 	type privatePayload nativeMemberAuthoritySealPayload
 	plain, e := nativeMemberRecordBytes(privatePayload(payload))
 	if e != nil {
@@ -133,13 +140,21 @@ func (st *nativeMemberStoreState) loadRetainedCurrentCutTx(ctx context.Context, 
 	if nativeMemberDecode(payload.Projection, &projection) != nil || nativeMemberRawSHA(payload.Projection) != payload.ProjectionSHA256 || nativeMemberProjectionSHA(projection) != payload.ProjectionSHA256 {
 		return zero, errNativeMember
 	}
+	revisions, e := nativeMemberCurrentRevisionLoad(payload.Revisions, owner, payload.FenceContext, now)
+	if e != nil {
+		return zero, e
+	}
 	verified := NativeWorkerMemberVerifiedFence{state: &nativeMemberVerifiedFenceState{owner: owner, Context: payload.FenceContext, ContextSHA256: payload.FenceContextSHA256, ProjectionSHA256: payload.ProjectionSHA256, OwnerScopeSHA256: payload.OwnerScopeSHA256, SystemSourceCommit: payload.SystemSourceCommit, CustodyReference: payload.CustodyReference, WorkloadSnapshotSHA256: payload.WorkloadSnapshotSHA256, ValidUntil: payload.ValidUntil, Projection: nativeMemberCloneProjection(projection)}}
+	verified.state.revisions = revisions
 	startup, e := json.Marshal(st.authority)
 	var authority capacity.NativeWorkerMemberAuthority
 	if e != nil || json.Unmarshal(startup, &authority) != nil {
 		return zero, errNativeMember
 	}
 	authority.FenceObjects, authority.Enforcement, authority.LegacyControllers = projection.Objects, projection.Enforcement, projection.LegacyControllers
+	if nativeMemberCurrentRevisionAuthority(&authority, revisions) != nil {
+		return zero, errNativeMember
+	}
 	cut := nativeMemberCurrentCut{store: st, context: payload.FenceContext, fence: payload.Fence, verified: verified, authority: authority, factory: owner}
 	if st.currentCutValid(a, cut, now) != nil {
 		return zero, errNativeMember

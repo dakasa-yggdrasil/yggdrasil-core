@@ -70,20 +70,24 @@ RUN if [ "${WITH_CONSOLE}" = "true" ]; then \
     fi
 
 RUN go build -buildvcs=true -o /bin/yggdrasil-core . \
+ && go build -buildvcs=true -o /bin/yggdrasil ./cmd/yggdrasil \
  && go build -o /bin/goose ./scripts/goose \
  && go build -o /bin/yggdrasil-bootstrap ./scripts/bootstrap \
  && go build -o /bin/yggdrasil-bootstrap-admin ./scripts/bootstrap-admin \
- && for binary in /bin/yggdrasil-core /bin/goose /bin/yggdrasil-bootstrap /bin/yggdrasil-bootstrap-admin; do \
+ && for binary in /bin/yggdrasil-core /bin/yggdrasil /bin/goose /bin/yggdrasil-bootstrap /bin/yggdrasil-bootstrap-admin; do \
         go version -m "$binary" > /tmp/binary-build-info \
      && awk -v expected="GOARCH=${TARGETPLATFORM#*/}" \
             '$1 == "build" && $2 == expected { found = 1 } END { exit !found }' /tmp/binary-build-info \
      || { echo "Wrong architecture in $binary for $TARGETPLATFORM" >&2; exit 1; }; \
     done \
  && if [ "${WITH_CONSOLE}" != "true" ]; then \
-        go version -m /bin/yggdrasil-core > /tmp/core-build-info \
+        for binary in /bin/yggdrasil-core /bin/yggdrasil; do \
+        go version -m "$binary" > /tmp/core-build-info \
      && awk -v expected="vcs.revision=$(git rev-parse HEAD)" \
             '$1 == "build" && $2 == expected { found = 1 } END { exit !found }' /tmp/core-build-info \
-     && awk '$1 == "build" && $2 == "vcs.modified=false" { found = 1 } END { exit !found }' /tmp/core-build-info; \
+     && awk '$1 == "build" && $2 == "vcs.modified=false" { found = 1 } END { exit !found }' /tmp/core-build-info \
+     || { echo "Unqualified source in $binary" >&2; exit 1; }; \
+        done; \
     fi
 
 FROM alpine:3.21
@@ -100,6 +104,7 @@ RUN apk add --no-cache ca-certificates curl \
 WORKDIR /app
 
 COPY --from=build /bin/yggdrasil-core /app/yggdrasil-core
+COPY --from=build /bin/yggdrasil /app/yggdrasil
 RUN ln -s yggdrasil-core /app/yggdrasil-api-worker
 COPY --from=build /bin/goose /app/goose
 COPY --from=build /bin/yggdrasil-bootstrap /app/yggdrasil-bootstrap

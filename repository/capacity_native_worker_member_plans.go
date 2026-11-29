@@ -353,6 +353,9 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		if c.Action == "bind_pod" {
 			c.UsefulCapacityEvidenceSHA256 = nativeMemberDigest(facts.Observation.Inventory.Phase)
 		}
+		if e = nativeMemberIssueRevision(&c, qualified, now); e != nil {
+			return e
+		}
 		if !c.NotAfter.After(now) || capacity.NativeWorkerMemberContextValid(p, actual, c, now, false) != nil {
 			return errNativeMember
 		}

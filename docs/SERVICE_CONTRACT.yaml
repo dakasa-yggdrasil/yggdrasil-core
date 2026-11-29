@@ -3,7 +3,7 @@
     {
       "evidence": "docs/service-contract/source/http-egress.json",
       "id": "http_and_rpc_egress_callsites",
-      "sha256": "680bcb55e55973cb5ef9854fb66c95111010899f2715ce6b6a74cdb5733d1d6c"
+      "sha256": "092f7091f2b87a800862706888d8fe9fc67a81fe76aec8d178fb97e03a6bc599"
     },
     {
       "evidence": "docs/service-contract/source/provider-sdk-operations.json",
@@ -13,7 +13,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "parameterized_destination_families",
-      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
+      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
     }
   ],
   "consumes": [
@@ -25,7 +25,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "http_inbound_protocols_and_auth",
-      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
+      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
     },
     {
       "evidence": "go.mod",
@@ -123,12 +123,12 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_probe_resource_private_mtls_callbacks",
-      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
+      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
     },
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_member_private_mtls_and_stock_bind_callbacks",
-      "sha256": "d0e7a90820ee2b02bddce7f885e339bb4269ce698a426f01ec0e3fc251d44211"
+      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
     }
   ],
   "produces": [
@@ -159,7 +159,7 @@
   "source_inventory": {
     "evidence": "docs/service-contract/source/sources.json",
     "id": "complete_runtime_source_census",
-    "sha256": "c98d7d199c4943b1fd1a2cab5c516ee0e0fa6d2074eb7bad5aa888966e28f5a2"
+    "sha256": "55f3e1765e6cc4ffd6ddab47aebbff903a7ee243cd093220c40f98d413227973"
   },
   "unresolved": []
 }
