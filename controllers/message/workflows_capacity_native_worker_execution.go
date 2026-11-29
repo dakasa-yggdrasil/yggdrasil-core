@@ -81,6 +81,21 @@ func prepareNativeWorkerExecutionRPC(ctx context.Context, conn *amqp.Connection,
 }
 
 func nativeWorkerPoolExecutionRead(ctx context.Context, conn *amqp.Connection, db *sql.DB, p model.CapacityPolicySpec, client *capacity.NativeWorkerRPCClient, scopeSHA string) (*model.CapacityNativeWorkerPoolObservation, error) {
+	pool, err := nativeWorkerPoolExecutionReadOriginal(ctx, conn, db, p, client, scopeSHA)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = capacity.NativeWorkerPoolSnapshot(p, pool, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	return pool, nil
+}
+
+// The complete authenticated read is distinct from the ordinary grow/Claim
+// projection. A retirement can observe its cordoned Node without turning it
+// into useful capacity. Only the Store's same-parent observed-cordon joins can
+// subsequently qualify that continuation; no request selects an exception.
+func nativeWorkerPoolExecutionReadOriginal(ctx context.Context, conn *amqp.Connection, db *sql.DB, p model.CapacityPolicySpec, client *capacity.NativeWorkerRPCClient, scopeSHA string) (*model.CapacityNativeWorkerPoolObservation, error) {
 	b := p.NativeWorkerPoolBinding
 	if b == nil || client == nil || !client.Matches(b.Adapter, b.Name, b.Name, b.SourceCommit, scopeSHA, capacity.ObserveNativeWorkerPool) {
 		return nil, errCapacityBoundAssessment
@@ -98,7 +113,7 @@ func nativeWorkerPoolExecutionRead(ctx context.Context, conn *amqp.Connection, d
 	if err != nil || response.Status != "observed" || capacity.DecodeNativeCapacity(response.Output, &pool) != nil || pool.Adapter != b.Adapter || capacityDispatchFence(bound) != nil {
 		return nil, errCapacityBoundAssessment
 	}
-	if _, err = capacity.NativeWorkerPoolSnapshot(p, &pool, time.Now().UTC()); err != nil {
+	if _, err = capacity.SummarizeNativeWorkerPoolReadOnly(*b, &pool, b.ExpectedPoolEpoch, time.Now().UTC()); err != nil {
 		return nil, err
 	}
 	return &pool, nil
@@ -202,11 +217,14 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 					a.Evidence = append(a.Evidence, evidence)
 				}
 				var e error
-				a.Market, a.NativeWorkerPool, e = observer(c, policy)
+				a.NativeWorkerPool, e = nativeWorkerPoolExecutionReadOriginal(c, conn, db, p, scope.PoolReader, scope.PoolReaderScopeSHA256)
 				if e != nil {
 					return a, e
 				}
-				a.Snapshot, e = capacity.NativeWorkerPoolSnapshot(p, a.NativeWorkerPool, time.Now().UTC())
+				// Retirement acquires no offer/quota/allocation. Fresh demand and
+				// the whole actual pool are retained; the original claimed target
+				// and all useful remaining workers are rechecked by the Store.
+				a.Snapshot, e = capacity.NativeWorkerAdmittedRetirementPoolSnapshot(p, a.NativeWorkerPool, time.Now().UTC())
 				return a, e
 			}
 			completed, e := scope.Members.RetireAdmitted(callCtx, store, refresh)

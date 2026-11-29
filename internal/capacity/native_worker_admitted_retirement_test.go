@@ -200,18 +200,29 @@ func TestNativeAdmittedRetirementKeepsClaimedTargetAcrossOwnCordonAndHoldsReboun
 	at = at.Add(time.Second)
 	current, ledger = advancePlannerMarket(p, current, ledger, at, 0)
 	current.NativeWorkerPool.Nodes[0].SchedulingAdmitted = false
-	current.Snapshot, e = NativeWorkerPoolSnapshot(p, current.NativeWorkerPool, at)
+	current.NativeWorkerPool.Nodes[0].Unschedulable = true
+	if _, e = NativeWorkerPoolSnapshot(p, current.NativeWorkerPool, at); e == nil {
+		t.Fatal("ordinary planning accepted non-useful registered capacity")
+	}
+	current.Snapshot, e = NativeWorkerAdmittedRetirementPoolSnapshot(p, current.NativeWorkerPool, at)
 	if e != nil || current.Snapshot.Units != decision.Units {
 		t.Fatal("actual derived remaining useful capacity prerequisite", e)
 	}
-	if !NativeWorkerAdmittedRetirementDemandValid(p, original, current, at) {
+	ownedNode := current.NativeWorkerPool.Nodes[0].NodeUID
+	if NativeWorkerAdmittedRetirementDemandValid(p, original, current, at) || NativeWorkerAdmittedRetirementDemandValid(p, original, current, at, marketTestUUID(999)) {
+		t.Fatal("non-useful target lacked the same-parent observed-cordon proof")
+	}
+	if !NativeWorkerAdmittedRetirementDemandValid(p, original, current, at, ownedNode) {
 		t.Fatal("owned cordon reset original demand hold or invented replacement requirement")
+	}
+	if d, err := AssessWithMarketLedger(p, current, first.Clock, ledger, at); err != nil || d.Action != "hold" || d.Reason != "native_worker_pool_unavailable" {
+		t.Fatal("retirement-only projection weakened the ordinary new-decision guard", err)
 	}
 	unchanged, _ := json.Marshal(original)
 	if !bytes.Equal(originalRaw, unchanged) {
 		t.Fatal("continuation changed original claim/clock/target")
 	}
-	for _, fault := range []string{"rebound", "signal-missing", "source", "short-window", "stale-demand", "stale-pool", "lost-capacity", "fake-units", "epoch", "not-original-drain"} {
+	for _, fault := range []string{"rebound", "signal-missing", "source", "short-window", "stale-demand", "stale-pool", "lost-capacity", "other-nonuseful", "target-not-cordoned", "admission", "fake-units", "epoch", "not-original-drain"} {
 		t.Run(fault, func(t *testing.T) {
 			raw, _ := json.Marshal(current)
 			var bad model.CapacityAssessment
@@ -236,7 +247,23 @@ func TestNativeAdmittedRetirementKeepsClaimedTargetAcrossOwnCordonAndHoldsReboun
 				bad.NativeWorkerPool.ObservedAt = at.Add(-time.Hour)
 			case "lost-capacity":
 				bad.NativeWorkerPool.Nodes[1].SchedulingAdmitted = false
-				bad.Snapshot, _ = NativeWorkerPoolSnapshot(p, bad.NativeWorkerPool, at)
+				bad.NativeWorkerPool.Nodes[1].Unschedulable = true
+				bad.Snapshot, _ = NativeWorkerAdmittedRetirementPoolSnapshot(p, bad.NativeWorkerPool, at)
+			case "other-nonuseful":
+				// Remaining useful capacity STILL covers the original target.
+				// A separate observed non-useful registration is not our cordon.
+				n := bad.NativeWorkerPool.Nodes[0]
+				n.NodeUID = marketTestUUID(998)
+				n.ProviderID = "hcloud://" + n.NodeUID
+				bad.NativeWorkerPool.Nodes = append(bad.NativeWorkerPool.Nodes, n)
+				bad.Snapshot, _ = NativeWorkerAdmittedRetirementPoolSnapshot(p, bad.NativeWorkerPool, at)
+				if bad.Snapshot.Units != original.Decision.Units {
+					t.Fatal("unrelated-node negative must retain sufficient useful capacity")
+				}
+			case "target-not-cordoned":
+				bad.NativeWorkerPool.Nodes[0].Unschedulable = false
+			case "admission":
+				bad.NativeWorkerPool.Nodes[0].AdmissionReceiptSHA256 = strings.Repeat("0", 64)
 			case "fake-units":
 				bad.Snapshot.Units++
 			case "epoch":
@@ -244,7 +271,7 @@ func TestNativeAdmittedRetirementKeepsClaimedTargetAcrossOwnCordonAndHoldsReboun
 			case "not-original-drain":
 				claim.Decision.Action = "expand"
 			}
-			if NativeWorkerAdmittedRetirementDemandValid(p, claim, bad, at) {
+			if NativeWorkerAdmittedRetirementDemandValid(p, claim, bad, at, ownedNode) {
 				t.Fatal("rebound/unknown/stale capacity authorized retirement continuation")
 			}
 		})

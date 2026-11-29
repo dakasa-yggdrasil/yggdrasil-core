@@ -6,7 +6,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
 	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
 	"github.com/google/uuid"
 )
@@ -85,7 +84,15 @@ func (s *CapacityNativeWorkerMemberStore) renewAdmittedRetirement(ctx context.Co
 	}
 	defer st.mu.RUnlock()
 	return owner.transactionWithTx(ctx, st.policy, func(p model.CapacityPolicySpec, old *model.CapacityIntent, now time.Time, tx *sql.Tx) (model.CapacityIntent, string, error) {
-		if old == nil || st.sealed.Load() || owner.OriginalRunID == uuid.Nil || owner.checkLease(p, st.policy, old, old.Generation, old.FencingToken, old.LeaseOwner, now) != nil || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, *old, assessment, now) {
+		var continuity nativeMemberAdmittedPoolContinuity
+		if old != nil {
+			var err error
+			continuity, err = st.admittedPoolContinuity(ctx, tx, p, *old, owner.OriginalRunID, assessment.NativeWorkerPool)
+			if err != nil {
+				return model.CapacityIntent{}, "", err
+			}
+		}
+		if old == nil || st.sealed.Load() || owner.OriginalRunID == uuid.Nil || owner.checkLease(p, st.policy, old, old.Generation, old.FencingToken, old.LeaseOwner, now) != nil || !continuity.valid(p, *old, assessment, now) {
 			return model.CapacityIntent{}, "", errNativeMember
 		}
 		var jobID uuid.UUID
@@ -96,7 +103,7 @@ func (s *CapacityNativeWorkerMemberStore) renewAdmittedRetirement(ctx context.Co
 		if e != nil || job.State != "started" || job.RunID != owner.OriginalRunID || job.Workflow.ID != owner.WorkflowID || job.Policy.ID != st.policy.ID || job.Policy.Checksum != st.policy.Checksum || job.LeaseExpiresAt == nil || checkCapacityDispatchOriginal(ctx, tx, job) != nil {
 			return model.CapacityIntent{}, "", ErrCapacityLease
 		}
-		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || !job.LeaseExpiresAt.After(now) || !old.LeaseExpiresAt.After(now) || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, *old, assessment, now) {
+		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || !job.LeaseExpiresAt.After(now) || !old.LeaseExpiresAt.After(now) || !continuity.valid(p, *old, assessment, now) {
 			return model.CapacityIntent{}, "", ErrCapacityLease
 		}
 		next := *old
@@ -114,14 +121,22 @@ func (s *CapacityNativeWorkerMemberStore) completeAdmittedRetirement(ctx context
 	}
 	defer st.mu.RUnlock()
 	return owner.transactionWithTx(ctx, st.policy, func(p model.CapacityPolicySpec, old *model.CapacityIntent, now time.Time, tx *sql.Tx) (model.CapacityIntent, string, error) {
-		if old == nil || owner.checkLease(p, st.policy, old, old.Generation, old.FencingToken, old.LeaseOwner, now) != nil || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, *old, assessment, now) || assessment.Snapshot.Units != old.Decision.Units {
+		var continuity nativeMemberAdmittedPoolContinuity
+		if old != nil {
+			var err error
+			continuity, err = st.admittedPoolContinuity(ctx, tx, p, *old, owner.OriginalRunID, assessment.NativeWorkerPool)
+			if err != nil {
+				return model.CapacityIntent{}, "", err
+			}
+		}
+		if old == nil || owner.checkLease(p, st.policy, old, old.Generation, old.FencingToken, old.LeaseOwner, now) != nil || !continuity.valid(p, *old, assessment, now) || assessment.Snapshot.Units != old.Decision.Units {
 			return model.CapacityIntent{}, "", errNativeMember
 		}
 		var complete, unsafe int
 		if e := tx.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE p.state='settled' AND a.state='absent'),count(*) FILTER(WHERE p.state<>'settled' OR a.state<>'absent') FROM public.capacity_native_worker_member_plans p JOIN public.capacity_native_worker_attempts a ON a.id=p.attempt_id WHERE p.policy_id=$1 AND p.namespace=$2 AND p.mode='admitted' AND p.kind='retirement' AND p.identity#>>'{admitted_parent,dispatch_run_id}'=$3`, st.policy.ID, st.policy.Metadata.Namespace, owner.OriginalRunID.String()).Scan(&complete, &unsafe); e != nil || unsafe != 0 || complete != old.BaselineSnapshot.Units-old.Decision.Units {
 			return model.CapacityIntent{}, "", errNativeMember
 		}
-		if e := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || owner.checkLease(p, st.policy, old, old.Generation, old.FencingToken, old.LeaseOwner, now) != nil || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, *old, assessment, now) {
+		if e := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || owner.checkLease(p, st.policy, old, old.Generation, old.FencingToken, old.LeaseOwner, now) != nil || !continuity.valid(p, *old, assessment, now) {
 			return model.CapacityIntent{}, "", ErrCapacityLease
 		}
 		next := *old

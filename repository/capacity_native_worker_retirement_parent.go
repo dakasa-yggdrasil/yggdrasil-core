@@ -78,7 +78,14 @@ func (st *nativeMemberStoreState) beginAdmittedRetirement(ctx context.Context, o
 	}
 	e := st.workers.tx(ctx, st.policy, func(tx *sql.Tx, p model.CapacityPolicySpec, now time.Time) error {
 		intent, e := loadCapacityIntent(ctx, tx, st.policy.Metadata.Namespace, p, true)
-		if e != nil || intent.LeaseExpiresAt == nil || owner.checkLease(p, st.policy, &intent, intent.Generation, intent.FencingToken, intent.LeaseOwner, now) != nil || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, intent, assessment, now) {
+		if e != nil {
+			return e
+		}
+		continuity, e := st.admittedPoolContinuity(ctx, tx, p, intent, owner.OriginalRunID, assessment.NativeWorkerPool)
+		if e != nil {
+			return e
+		}
+		if intent.LeaseExpiresAt == nil || owner.checkLease(p, st.policy, &intent, intent.Generation, intent.FencingToken, intent.LeaseOwner, now) != nil || !continuity.valid(p, intent, assessment, now) {
 			return errNativeMember
 		}
 		var jobID uuid.UUID
@@ -132,7 +139,7 @@ func (st *nativeMemberStoreState) beginAdmittedRetirement(ctx context.Context, o
 		if e = nativeMemberRetirementFenceTx(ctx, tx, st.policy, a, now); e != nil {
 			return e
 		}
-		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || !end.After(now) || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, intent, assessment, now) {
+		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || !end.After(now) || !continuity.valid(p, intent, assessment, now) {
 			return errNativeMember
 		}
 		name, e := capacity.NativeWorkerBootstrapNodeName(a)

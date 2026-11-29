@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
 	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
 	"github.com/google/uuid"
 )
@@ -87,7 +86,15 @@ func (st *nativeMemberStoreState) admittedEvidenceTx(ctx context.Context, tx *sq
 		return time.Time{}, errNativeMember
 	}
 	intent, parentEnd, e := nativeMemberAdmittedParentTx(ctx, tx, st.policy, p, *plan.Identity.AdmittedParent, now)
-	if e != nil || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, intent, evidence.Assessment, now) {
+	if e != nil {
+		return time.Time{}, e
+	}
+	run, e := nativeMemberUUID(plan.Identity.AdmittedParent.DispatchRunID)
+	if e != nil {
+		return time.Time{}, e
+	}
+	continuity, e := st.admittedPoolContinuity(ctx, tx, p, intent, run, evidence.Assessment.NativeWorkerPool)
+	if e != nil || !continuity.valid(p, intent, evidence.Assessment, now) {
 		return time.Time{}, errNativeMember
 	}
 	end := nativeMemberMin(parentEnd, nativeMemberAdmittedAssessmentEnd(p, evidence.Assessment))

@@ -61,6 +61,8 @@ type nativeAdmittedPGRuntime struct {
 	pod                                                     model.CapacityNativeWorkerMemberPod
 	providerCalls, memberCalls                              atomic.Int32
 	pressure, noOriginal, pdbDenied, terminal               atomic.Bool
+	prematureAbsent, absentDrift                            atomic.Bool
+	absentReads                                             atomic.Int32
 	ready, release                                          chan struct{}
 	readyOnce                                               sync.Once
 	pauseProviderFacts                                      atomic.Bool
@@ -284,9 +286,13 @@ func (r *nativeAdmittedPGRuntime) refreshCut(a model.CapacityNativeWorkerAttempt
 	r.cut.Workloads = map[string]nativeMemberWorkloadCurrent{stable.ID: {Deployment: dp, DesiredReplicas: 0, ActiveRevisionSHA256: approval.RevisionSHA256, ObservedAt: now, Roster: roster}}
 }
 
+func nativeAdmittedPGRegistration(a model.CapacityNativeWorkerAttempt, registration string) model.CapacityNativeWorkerRegistryEntry {
+	return model.CapacityNativeWorkerRegistryEntry{NodeUID: a.NodeUID, ProviderID: a.Physical.ProviderID, Profile: a.Profile, PhysicalSpecSHA256: a.PhysicalSpecSHA256, RegistrationBindingSHA256: registration, CapacityPolicyID: a.PolicyID.String(), IntentGeneration: a.Generation, FencingToken: a.FencingToken, CreationProofSHA256: a.BirthSHA256, Admission: model.CapacityNativeWorkerRegistryAdmission{State: "admitted", ReceiptSHA256: strings.Repeat("6", 64), NetworkBindingSHA256: a.NetworkBindingSHA256, WarmupEvidenceSHA256: strings.Repeat("7", 64), PhysicalQualificationSHA256: a.QualificationEvidenceSHA256}}
+}
+
 func (r *nativeAdmittedPGRuntime) assessment(ctx context.Context) (model.CapacityAssessment, error) {
 	r.mu.Lock()
-	cordoned, gone := r.cordoned, r.providerGone
+	cordoned, nodeGone, registryGone := r.cordoned, r.nodeGone, r.registryGone
 	r.mu.Unlock()
 	now := time.Now().UTC()
 	var raw []byte
@@ -300,8 +306,17 @@ func (r *nativeAdmittedPGRuntime) assessment(ctx context.Context) (model.Capacit
 	pool := *r.f.pool
 	pool.ObservedAt = now
 	pool.Nodes = []model.CapacityNativeWorkerNode{}
-	if !gone {
-		pool.Nodes = append(pool.Nodes, model.CapacityNativeWorkerNode{NodeUID: a.NodeUID, NodeResourceVersion: "node-1", ProviderID: a.Physical.ProviderID, Provider: a.Provider, Profile: a.Profile, PoolUID: a.PoolUID, RegistrationEpoch: a.PoolEpoch, RegistrationBindingSHA256: r.f.p.NativeWorkerPoolBinding.Profiles[0].RegistrationBindingSHA, PhysicalSpecSHA256: a.PhysicalSpecSHA256, CurrentRegistration: true, CapacityPolicyID: a.PolicyID.String(), IntentGeneration: a.Generation, FencingToken: a.FencingToken, RegistrationReceiptSHA256: a.BirthSHA256, Ready: true, SchedulingAdmitted: !cordoned, AdmissionReceiptSHA256: strings.Repeat("6", 64), AdmissionRegistryUID: a.Registry.UID, AdmissionRegistryResourceVersion: pool.OwnerResourceVersion, ReadyObservedAt: now, AllocatableMilliCPU: 1000, AllocatableMemoryBytes: 1 << 30})
+	pool.AbsentRegistrations = nil
+	if !nodeGone && !r.prematureAbsent.Load() {
+		pool.Nodes = append(pool.Nodes, model.CapacityNativeWorkerNode{NodeUID: a.NodeUID, NodeResourceVersion: "node-1", ProviderID: a.Physical.ProviderID, Provider: a.Provider, Profile: a.Profile, PoolUID: a.PoolUID, RegistrationEpoch: a.PoolEpoch, RegistrationBindingSHA256: r.f.p.NativeWorkerPoolBinding.Profiles[0].RegistrationBindingSHA, PhysicalSpecSHA256: a.PhysicalSpecSHA256, CurrentRegistration: true, CapacityPolicyID: a.PolicyID.String(), IntentGeneration: a.Generation, FencingToken: a.FencingToken, RegistrationReceiptSHA256: a.BirthSHA256, Ready: true, SchedulingAdmitted: !cordoned, Unschedulable: cordoned, AdmissionReceiptSHA256: strings.Repeat("6", 64), AdmissionRegistryUID: a.Registry.UID, AdmissionRegistryResourceVersion: pool.OwnerResourceVersion, ReadyObservedAt: now, AllocatableMilliCPU: 1000, AllocatableMemoryBytes: 1 << 30})
+	}
+	if (nodeGone || r.prematureAbsent.Load()) && !registryGone {
+		entry := nativeAdmittedPGRegistration(a, r.f.p.NativeWorkerPoolBinding.Profiles[0].RegistrationBindingSHA)
+		if r.absentDrift.Load() {
+			entry.Admission.WarmupEvidenceSHA256 = strings.Repeat("8", 64)
+		}
+		pool.AbsentRegistrations = []model.CapacityNativeWorkerRegistryEntry{entry}
+		r.absentReads.Add(1)
 	}
 	value := .1
 	if r.pressure.Load() {
@@ -317,7 +332,7 @@ func (r *nativeAdmittedPGRuntime) assessment(ctx context.Context) (model.Capacit
 	assessment.NativeWorkerPool = &pool
 	assessment.Market = r.f.market
 	var e error
-	assessment.Snapshot, e = capacity.NativeWorkerPoolSnapshot(r.f.p, &pool, now)
+	assessment.Snapshot, e = capacity.NativeWorkerAdmittedRetirementPoolSnapshot(r.f.p, &pool, now)
 	// The original fixture observer is a protected source, not caller input.
 	*r.f.pool = pool
 	return assessment, e
@@ -341,7 +356,7 @@ func (r *nativeAdmittedPGRuntime) Facts(ctx context.Context, a model.CapacityNat
 	phase.ObservedAt, phase.CandidateSelected, phase.RequestedProviderID, phase.RequestedCreationProofSHA256 = now, true, a.Physical.ProviderID, a.BirthSHA256
 	phase.Registrations = []model.CapacityNativeWorkerRegistryEntry{}
 	if !registryGone {
-		phase.Registrations = append(phase.Registrations, model.CapacityNativeWorkerRegistryEntry{NodeUID: a.NodeUID, ProviderID: a.Physical.ProviderID, Profile: a.Profile, PhysicalSpecSHA256: a.PhysicalSpecSHA256, RegistrationBindingSHA256: pool.Profiles[0].RegistrationBindingSHA, CapacityPolicyID: a.PolicyID.String(), IntentGeneration: a.Generation, FencingToken: a.FencingToken, CreationProofSHA256: a.BirthSHA256, Admission: model.CapacityNativeWorkerRegistryAdmission{State: "admitted", ReceiptSHA256: strings.Repeat("6", 64), NetworkBindingSHA256: a.NetworkBindingSHA256, WarmupEvidenceSHA256: strings.Repeat("7", 64), PhysicalQualificationSHA256: a.QualificationEvidenceSHA256}})
+		phase.Registrations = append(phase.Registrations, nativeAdmittedPGRegistration(a, pool.Profiles[0].RegistrationBindingSHA))
 	}
 	phase.Candidates = []model.CapacityNativeWorkerPhaseCandidate{}
 	if nodeGone {
@@ -402,7 +417,6 @@ func (r *nativeAdmittedPGRuntime) Send(ctx context.Context, c model.CapacityNati
 	if e != nil {
 		return e
 	}
-	defer g.Close()
 	var private struct {
 		Schema            string                                  `json:"schema"`
 		Context           model.CapacityNativeWorkerMemberContext `json:"context"`
@@ -540,6 +554,9 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 			if e != nil {
 				t.Fatalf("actual admitted chain held: %v; provider=%d member=%d network=%d states=%s", e, f.runtime.providerCalls.Load(), f.runtime.memberCalls.Load(), f.runtime.network.calls.Load(), f.diagnostic(t))
 			}
+			if f.runtime.absentReads.Load() < 1 {
+				t.Fatal("chain skipped actual Node-absent/registration-present observations")
+			}
 			if completed.Phase != "promoted" || completed.Assessment.Snapshot.Units != 0 || completed.LeaseExpiresAt != nil || f.runtime.providerCalls.Load() != 1 || f.runtime.memberCalls.Load() != 4 || f.runtime.network.calls.Load() != 2 {
 				t.Fatal("chain omitted or repeated an effect")
 			}
@@ -567,6 +584,41 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 			f.base.store.Seal()
 			if e = f.base.store.ReceivingOriginalsJoined(ctx); e != nil {
 				t.Fatal("full chain left unjoined originals", e)
+			}
+		})
+	}
+}
+
+func TestNativeMemberAdmittedRetirementPostgresAbsentRegistrationRequiresOwnObservedDelete(t *testing.T) {
+	for _, fault := range []string{"premature-absence", "changed-admission"} {
+		t.Run(fault, func(t *testing.T) {
+			f := nativeAdmittedPGFixture(t)
+			if fault == "premature-absence" {
+				f.runtime.prematureAbsent.Store(true)
+			} else {
+				f.runtime.absentDrift.Store(true)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			if _, err := f.base.store.RetireAdmitted(ctx, f.owner, f.runtime.assessment); err == nil {
+				t.Fatal("unowned or substituted absent registration completed retirement")
+			}
+			if f.runtime.absentReads.Load() == 0 {
+				t.Fatal("negative never reached an actual absent-registration observation")
+			}
+			providers, members := f.runtime.providerCalls.Load(), f.runtime.memberCalls.Load()
+			if fault == "premature-absence" && (providers != 0 || members != 0) || fault == "changed-admission" && (providers != 1 || members != 3) {
+				t.Fatal("negative did not stop at its causal effect boundary", providers, members, f.diagnostic(t))
+			}
+			f.runtime.mu.Lock()
+			registryGone := f.runtime.registryGone
+			f.runtime.mu.Unlock()
+			if registryGone || f.runtime.network.calls.Load() != 1 {
+				t.Fatal("registry/network cleanup advanced on unproven continuity")
+			}
+			a, err := f.base.store.state.workers.Read(t.Context(), f.base.f.policy, f.base.a.ID)
+			if err != nil || a.State == "absent" {
+				t.Fatal("incomplete continuity erased the retained Attempt", err)
 			}
 		})
 	}

@@ -138,6 +138,16 @@ func AssessWithMarketLedger(p model.CapacityPolicySpec, a model.CapacityAssessme
 }
 
 func assess(p model.CapacityPolicySpec, a model.CapacityAssessment, previous model.CapacityClockState, now time.Time, ledger *MarketLedgerObservation, evidenceOnly bool) (model.CapacityDecision, error) {
+	return assessObservedPool(p, a, previous, now, ledger, evidenceOnly, false)
+}
+
+// Only the already claimed retirement's evidence validator uses the observed
+// useful projection. Ordinary planning/Claim still require every registered
+// worker to be useful; this path never selects a new decision or allocation.
+func assessObservedPool(p model.CapacityPolicySpec, a model.CapacityAssessment, previous model.CapacityClockState, now time.Time, ledger *MarketLedgerObservation, evidenceOnly, retirementPool bool) (model.CapacityDecision, error) {
+	if retirementPool && !evidenceOnly {
+		return model.CapacityDecision{}, fmt.Errorf("retirement pool is read-only evidence")
+	}
 	if err := ValidatePolicy(p); err != nil {
 		return model.CapacityDecision{}, err
 	}
@@ -150,7 +160,11 @@ func assess(p model.CapacityPolicySpec, a model.CapacityAssessment, previous mod
 		return holdUnknown(d, "current_profile_unknown"), nil
 	}
 	if p.NativeWorkerPoolBinding != nil {
-		derived, err := NativeWorkerPoolSnapshot(p, a.NativeWorkerPool, now)
+		poolSnapshot := NativeWorkerPoolSnapshot
+		if retirementPool {
+			poolSnapshot = NativeWorkerAdmittedRetirementPoolSnapshot
+		}
+		derived, err := poolSnapshot(p, a.NativeWorkerPool, now)
 		if err != nil || derived != s {
 			return holdUnknown(d, "native_worker_pool_unavailable"), nil
 		}
@@ -404,6 +418,10 @@ func ValidateSnapshot(p model.CapacityPolicySpec, a model.CapacityAssessment, no
 // ValidateAssessment applies the same strict evidence checks without requiring
 // a scale decision. Canary and drain receipts may legitimately show normal load.
 func ValidateAssessment(p model.CapacityPolicySpec, a model.CapacityAssessment, now time.Time) error {
+	return validateAssessmentObservedPool(p, a, now, false)
+}
+
+func validateAssessmentObservedPool(p model.CapacityPolicySpec, a model.CapacityAssessment, now time.Time, retirementPool bool) error {
 	if err := ValidateSnapshot(p, a, now); err != nil {
 		return err
 	}
@@ -411,13 +429,16 @@ func ValidateAssessment(p model.CapacityPolicySpec, a model.CapacityAssessment, 
 	// readiness/canary/drain still requires the full strict metric contract.
 	checked := a
 	checked.Snapshot.Units = max(p.Floor, checked.Snapshot.Units)
-	d, err := assess(p, checked, model.CapacityClockState{}, now, nil, true)
+	d, err := assessObservedPool(p, checked, model.CapacityClockState{}, now, nil, true, retirementPool)
 	if err != nil {
 		return err
 	}
 	switch d.Reason {
 	case "snapshot_unavailable", "current_profile_unknown", "duplicate_signal", "signal_coverage_missing", "signal_evidence_unavailable":
 		return fmt.Errorf("capacity evidence rejected: %s", d.Reason)
+	}
+	if retirementPool && d.Reason == "native_worker_pool_unavailable" {
+		return fmt.Errorf("capacity retirement pool evidence rejected")
 	}
 	return nil
 }

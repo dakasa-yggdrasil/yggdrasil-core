@@ -581,11 +581,22 @@ func validNativeRegistry(r model.CapacityNativePoolRegistryRef) bool {
 }
 
 func SummarizeNativeWorkerPool(b model.CapacityNativeWorkerPoolBinding, o *model.CapacityNativeWorkerPoolObservation, expectedEpoch int64, now time.Time) (NativeWorkerPoolSummary, error) {
+	if o != nil && len(o.AbsentRegistrations) != 0 {
+		return NativeWorkerPoolSummary{}, fmt.Errorf("absent Native registration is not allocation capacity")
+	}
+	return SummarizeNativeWorkerPoolReadOnly(b, o, expectedEpoch, now)
+}
+
+// Complete registry facts remain observable during owned retirement. This
+// projection counts absent registrations, but never assigns them a Node,
+// readiness, resources or a mutation right. Ordinary planning uses the strict
+// wrapper above; only separately verified same-parent retirement can continue.
+func SummarizeNativeWorkerPoolReadOnly(b model.CapacityNativeWorkerPoolBinding, o *model.CapacityNativeWorkerPoolObservation, expectedEpoch int64, now time.Time) (NativeWorkerPoolSummary, error) {
 	var s NativeWorkerPoolSummary
 	if err := validateNativeWorkerBinding(b); err != nil {
 		return s, err
 	}
-	if o == nil || o.Schema != "native_worker_pool_v1" || o.SourceCommit != b.SourceCommit || o.Adapter != b.Adapter || o.RealmUID != b.RealmUID || o.PoolUID != b.PoolUID || o.Owner != b.Owner || expectedEpoch != b.ExpectedPoolEpoch || o.OwnerEpoch != b.ExpectedPoolEpoch || o.RegistryRef != b.RegistryRef || !o.Complete || o.OwnerResourceUID != b.RegistryRef.UID || o.OwnerResourceVersion == "" || o.CollectionResourceVersion == "" || !marketSHA.MatchString(o.EvidenceSHA256) || o.ObservedAt.IsZero() || o.ObservedAt.After(now) || now.Sub(o.ObservedAt) > time.Duration(b.MaxAgeSeconds)*time.Second || len(o.Nodes) > 100000 {
+	if o == nil || o.Schema != "native_worker_pool_v1" || o.SourceCommit != b.SourceCommit || o.Adapter != b.Adapter || o.RealmUID != b.RealmUID || o.PoolUID != b.PoolUID || o.Owner != b.Owner || expectedEpoch != b.ExpectedPoolEpoch || o.OwnerEpoch != b.ExpectedPoolEpoch || o.RegistryRef != b.RegistryRef || !o.Complete || o.OwnerResourceUID != b.RegistryRef.UID || o.OwnerResourceVersion == "" || o.CollectionResourceVersion == "" || !marketSHA.MatchString(o.EvidenceSHA256) || o.ObservedAt.IsZero() || o.ObservedAt.After(now) || now.Sub(o.ObservedAt) > time.Duration(b.MaxAgeSeconds)*time.Second || len(o.Nodes)+len(o.AbsentRegistrations) > 100000 || o.AbsentRegistrations != nil && len(o.AbsentRegistrations) == 0 {
 		return s, fmt.Errorf("fresh complete server-bound native worker pool observation required")
 	}
 	profiles := map[string]model.CapacityNativeWorkerProfileBinding{}
@@ -619,6 +630,26 @@ func SummarizeNativeWorkerPool(b model.CapacityNativeWorkerPoolBinding, o *model
 			s.AllocatableMilliCPU += n.AllocatableMilliCPU
 			s.AllocatableMemoryBytes += n.AllocatableMemoryBytes
 		}
+	}
+	previous := ""
+	for _, entry := range o.AbsentRegistrations {
+		p, ok := profiles[entry.Profile]
+		if !ok || entry.Profile != o.CurrentProfile || !marketUUID.MatchString(entry.NodeUID) || entry.NodeUID <= previous || !validNativeProviderID(p.ProviderIDPrefix, entry.ProviderID) || protectedUID[entry.NodeUID] || protectedProvider[entry.ProviderID] || seenUID[entry.NodeUID] || seenProvider[entry.ProviderID] || entry.PhysicalSpecSHA256 != p.PhysicalSpecSHA256 || entry.RegistrationBindingSHA256 != p.RegistrationBindingSHA || !marketUUID.MatchString(entry.CapacityPolicyID) || entry.IntentGeneration < 1 || entry.FencingToken < 1 || !ValidDigest(entry.CreationProofSHA256) {
+			return NativeWorkerPoolSummary{}, fmt.Errorf("absent Native registration outside exact pool")
+		}
+		admission := entry.Admission
+		if admission.State == "quarantined" {
+			if admission.ReceiptSHA256 != "" || admission.NetworkBindingSHA256 != "" || admission.WarmupEvidenceSHA256 != "" || admission.PhysicalQualificationSHA256 != "" {
+				return NativeWorkerPoolSummary{}, fmt.Errorf("quarantined Native registration contains admission claims")
+			}
+		} else if admission.State != "admitted" || !ValidDigest(admission.ReceiptSHA256) || !ValidDigest(admission.NetworkBindingSHA256) || !ValidDigest(admission.WarmupEvidenceSHA256) || !ValidDigest(admission.PhysicalQualificationSHA256) {
+			return NativeWorkerPoolSummary{}, fmt.Errorf("absent Native admission facts incomplete")
+		}
+		previous = entry.NodeUID
+		seenUID[entry.NodeUID], seenProvider[entry.ProviderID] = true, true
+		s.RegisteredUnits++
+		// These remain registry identities, not live/useful Node facts.
+		s.NodeUIDs = append(s.NodeUIDs, entry.NodeUID)
 	}
 	sort.Strings(s.NodeUIDs)
 	return s, nil

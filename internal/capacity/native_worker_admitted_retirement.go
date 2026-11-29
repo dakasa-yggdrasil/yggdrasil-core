@@ -84,18 +84,77 @@ func NativeWorkerWorkloadDownProofValid(p model.CapacityNativeWorkerWorkloadDown
 	return e == nil && p.Schema == model.CapacityNativeWorkerWorkloadDownProofSchema && p.Namespace == roster.Namespace && p.ContractID == roster.ContractID && marketDNSLabel.MatchString(p.DeploymentName) && strings.HasPrefix(p.DeploymentName, "nw-") && p.DeploymentUID == roster.DeploymentUID && nativeWorkloadRosterText(p.ResourceVersion) && p.Generation > 0 && p.ObservedGeneration >= p.Generation && p.DesiredReplicas == 0 && p.ActiveRevisionSHA256 == roster.ActiveRevisionSHA256 && p.RosterSHA256 == hash && !p.ObservedAt.IsZero() && p.ObservedAt.Location() == time.UTC && now.Location() == time.UTC && !now.IsZero() && !p.ObservedAt.After(now) && !notAfter.IsZero() && notAfter.Location() == time.UTC && notAfter.After(now) && !notAfter.After(p.ObservedAt.Add(model.CapacityNativeWorkerMemberMaxPermitSeconds*time.Second))
 }
 
+// This is a read-only projection of the COMPLETE observed pool. Non-useful
+// registered workers remain in the original; this function alone does not
+// qualify a retirement. The claimed-parent validator below must join each
+// non-useful Node to an independently observed cordon of that same dispatch.
+func NativeWorkerAdmittedRetirementPoolSnapshot(p model.CapacityPolicySpec, observation *model.CapacityNativeWorkerPoolObservation, now time.Time) (model.CapacitySnapshot, error) {
+	if p.NativeWorkerPoolBinding == nil {
+		return model.CapacitySnapshot{}, fmt.Errorf("native worker pool binding required")
+	}
+	b := *p.NativeWorkerPoolBinding
+	summary, err := SummarizeNativeWorkerPoolReadOnly(b, observation, b.ExpectedPoolEpoch, now)
+	if err != nil {
+		return model.CapacitySnapshot{}, err
+	}
+	if !knownProfile(p, observation.CurrentProfile) {
+		return model.CapacitySnapshot{}, fmt.Errorf("registry current profile unavailable")
+	}
+	return model.CapacitySnapshot{TargetIdentity: p.TargetIdentity, ResourceUID: b.RegistryRef.UID, ResourceVersion: observation.CollectionResourceVersion, WorkloadUID: b.PoolUID, WorkloadResourceVersion: observation.OwnerResourceVersion, Owner: p.Owner, Profile: observation.CurrentProfile, Units: summary.ReadyUnits, ObservedAt: observation.ObservedAt}, nil
+}
+
 // Continuation of an ALREADY claimed down decision. An owned cordon changes
 // the useful pool fingerprint; it must not fabricate capacity or rearm the
 // original DownSince clock. All demand ranges must still cover the full hold
 // interval, with no signal above DownBelow. Current useful capacity remains
 // independently derived and must cover the immutable original target/floor.
-func NativeWorkerAdmittedRetirementDemandValid(p model.CapacityPolicySpec, original model.CapacityIntent, current model.CapacityAssessment, now time.Time) bool {
-	if original.Phase != "draining" || original.RecoveryOnly || !original.Decision.ExecutionPermitted || !IsNativeWorkerRetirementOnly(p, original.Assessment, original.Decision) || original.Decision.Clock.DownSince.IsZero() || original.Decision.Clock.DownSince.After(now.Add(-time.Duration(p.DownHoldSeconds)*time.Second)) || ValidateAssessment(p, current, now) != nil || current.Snapshot.Profile != original.Decision.Profile || current.Snapshot.TargetIdentity != original.Assessment.Snapshot.TargetIdentity || current.Snapshot.Owner != original.Assessment.Snapshot.Owner || current.Snapshot.ResourceUID != original.Assessment.Snapshot.ResourceUID || current.Snapshot.WorkloadUID != original.Assessment.Snapshot.WorkloadUID || current.Snapshot.Units < original.Decision.Units || len(current.Evidence) != len(p.Signals) {
+func NativeWorkerAdmittedRetirementDemandValid(p model.CapacityPolicySpec, original model.CapacityIntent, current model.CapacityAssessment, now time.Time, ownObservedCordons ...string) bool {
+	return NativeWorkerAdmittedRetirementDemandValidWithAbsences(p, original, current, now, ownObservedCordons, nil)
+}
+
+// Only the owning Store may supply these complete entries after joining its
+// actual observed delete child and closed provider custody to the same shrink.
+// They are comparison evidence, not a new Node/provider authority or deadline.
+func NativeWorkerAdmittedRetirementDemandValidWithAbsences(p model.CapacityPolicySpec, original model.CapacityIntent, current model.CapacityAssessment, now time.Time, ownObservedCordons []string, ownObservedAbsences []model.CapacityNativeWorkerRegistryEntry) bool {
+	if original.Phase != "draining" || original.RecoveryOnly || !original.Decision.ExecutionPermitted || !IsNativeWorkerRetirementOnly(p, original.Assessment, original.Decision) || original.Decision.Clock.DownSince.IsZero() || original.Decision.Clock.DownSince.After(now.Add(-time.Duration(p.DownHoldSeconds)*time.Second)) || validateAssessmentObservedPool(p, current, now, true) != nil || current.Snapshot.Profile != original.Decision.Profile || current.Snapshot.TargetIdentity != original.Assessment.Snapshot.TargetIdentity || current.Snapshot.Owner != original.Assessment.Snapshot.Owner || current.Snapshot.ResourceUID != original.Assessment.Snapshot.ResourceUID || current.Snapshot.WorkloadUID != original.Assessment.Snapshot.WorkloadUID || current.Snapshot.Units < original.Decision.Units || len(current.Evidence) != len(p.Signals) {
 		return false
 	}
-	derived, e := NativeWorkerPoolSnapshot(p, current.NativeWorkerPool, now)
+	derived, e := NativeWorkerAdmittedRetirementPoolSnapshot(p, current.NativeWorkerPool, now)
 	if e != nil || derived != current.Snapshot {
 		return false
+	}
+	owned := map[string]bool{}
+	for _, uid := range ownObservedCordons {
+		if !nativeMemberUUID(uid) || owned[uid] {
+			return false
+		}
+		owned[uid] = true
+	}
+	for _, n := range current.NativeWorkerPool.Nodes {
+		if n.Ready && n.SchedulingAdmitted && !n.Deleting && !n.Unschedulable {
+			continue
+		}
+		// No other unhealthy/cordoned/quarantined worker is silently omitted.
+		// Even our target retains its actual admission/registry identity.
+		b := p.NativeWorkerPoolBinding
+		if !owned[n.NodeUID] || !n.Unschedulable || n.SchedulingAdmitted || !nativeWorkloadRosterHash(n.AdmissionReceiptSHA256) || n.AdmissionRegistryUID != b.RegistryRef.UID || n.AdmissionRegistryResourceVersion != current.NativeWorkerPool.OwnerResourceVersion {
+			return false
+		}
+	}
+	absent := map[string]model.CapacityNativeWorkerRegistryEntry{}
+	for _, entry := range ownObservedAbsences {
+		if _, duplicate := absent[entry.NodeUID]; duplicate {
+			return false
+		}
+		absent[entry.NodeUID] = entry
+	}
+	if len(absent) != len(current.NativeWorkerPool.AbsentRegistrations) {
+		return false
+	}
+	for _, entry := range current.NativeWorkerPool.AbsentRegistrations {
+		if entry.Admission.State != "admitted" || absent[entry.NodeUID] != entry {
+			return false
+		}
 	}
 	seen := map[string]bool{}
 	for _, rule := range p.Signals {

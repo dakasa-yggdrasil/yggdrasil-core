@@ -148,6 +148,16 @@ remaining useful floor and complete demand are read without resetting the
 original down decision, hysteresis or child deadline. Missing/exposed originals
 retain UNKNOWN and receiving ownership; they never become absent by expiry.
 
+The pool observation may append `absent_registrations` with the complete actual
+Lease entries after their Node UID and provider identity are absent from the
+complete current Node collection. Omission retains the original wire bytes.
+These entries add no useful capacity. Ordinary allocation/Claim remains held;
+only the same owned retirement can continue after the database joins its
+observed Node deletion, original provider custody and closed billing to the
+exact current entry, birth identity and original parent/dispatch/decision.
+The proof is retained across the final database clock without new I/O or TTL
+renewal. Registry retirement still requires its own actual CAS and readback.
+
 Signed PodContracts may explicitly opt into `zero_idle` with minimum zero;
 false/omission retains the old signed bytes and minimum one. KEDA remains the
 replica owner. Actual desired zero is observable and refuses Bind. A separate

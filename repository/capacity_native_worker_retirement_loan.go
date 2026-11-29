@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
 	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
 	"github.com/google/uuid"
 )
@@ -184,7 +183,14 @@ func (st *nativeMemberStoreState) admittedDemand(ctx context.Context, planID uui
 		return empty, time.Time{}, e
 	}
 	intent, e := loadCapacityIntent(child, owner.DB, st.policy.Metadata.Namespace, p, false)
-	if e != nil || intent.Generation != parent.IntentGeneration || intent.FencingToken != parent.IntentFencingToken || intent.LeaseOwner != parent.LeaseOwner || intent.LeaseExecutorID != parent.LeaseExecutorID || nativeMemberDigest(intent.Decision) != parent.DecisionSHA256 || !capacity.NativeWorkerAdmittedRetirementDemandValid(p, intent, assessment, time.Now().UTC()) {
+	if e != nil {
+		return empty, time.Time{}, e
+	}
+	continuity, e := st.admittedPoolContinuity(child, nil, p, intent, owner.OriginalRunID, assessment.NativeWorkerPool)
+	if e != nil {
+		return empty, time.Time{}, e
+	}
+	if intent.Generation != parent.IntentGeneration || intent.FencingToken != parent.IntentFencingToken || intent.LeaseOwner != parent.LeaseOwner || intent.LeaseExecutorID != parent.LeaseExecutorID || nativeMemberDigest(intent.Decision) != parent.DecisionSHA256 || !continuity.valid(p, intent, assessment, time.Now().UTC()) {
 		return empty, time.Time{}, errNativeMember
 	}
 	return nativeMemberAdmittedRetirementEvidence{Assessment: assessment, OriginalDecisionSHA256: parent.DecisionSHA256}, nativeMemberAdmittedAssessmentEnd(p, assessment), nil
