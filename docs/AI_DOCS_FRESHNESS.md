@@ -1,8 +1,47 @@
 # Documentation freshness
 
-verified_at_commit: 8f801123389ed100cf3927973882e97f47914c93
-verified_diff_sha256: e987c417f66742b22b014372c82a3e4d9805f249a96d53a05017339118a07938
+verified_at_commit: 3848f74541227f88d6decc98484299d559ce14bd
+verified_diff_sha256: ef1e0ea7c7c9f785f67e8f346dadba4b26686b510403d07603f6614a26bc4cec
 reconciler_schema: 1
+
+CI5 completed all 56 checks with 52 successes, 3 failures and 1 expected
+publisher skip. All 131 unit and 2 ownership roots passed. PostgreSQL 16 ran
+34 roots with 32 passes; PostgreSQL 17 ran 34 with 33 passes. Installed controls
+completed 44 matrix executions with 44 passes. All published originals are
+retained, including the real KinD bind failure and the two downstream reports
+that were never created. No failed result is reclassified.
+
+The two admitted Member context constructors normalize the selected original
+deadline to UTC without changing its instant or cap. This preserves the strict
+UTC proof and SDK wire predicates. The fixture checks the actual serialized
+context before each existing Member send. The original missing-provider error,
+immediate caller context state and original deadline are retained at the same
+existing failure assertion; its cause remains unproved and no timeout or expected
+provider count changes.
+
+Both actual SDK child launchers now bind their own ephemeral listeners. Listener
+discovery intersects the live child's file-descriptor socket inodes with LISTEN
+entries, then requires its real successful Describe before returning the private
+endpoint. A single Wait observes exit and joins deferred cleanup. There is no
+picked-port close/rebind window, process restart, redirect, proxy, fake endpoint
+or enlarged readiness budget. The pinned SDK and later protocol checks remain
+unchanged. Normal KinD CI must qualify this lifecycle correction.
+
+Independent peers closed UTC3, the safe diagnostic and both launcher paths.
+The textual census retains 1101 production paths with 1099 unchanged facts;
+only parent/seeds hashes change. All interface counts and 29 service evidence
+pins align. The 138-row ADR index and Proposed 0154/0155 need no new decision.
+The unchanged member selection remains 131 unit, 34 PostgreSQL roots per 16/17
+and 2 ownership (167 distinct/201 matrix intended).
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the real schema-one five-target Source plan and
+ai all outputs. Ten actual input hashes and dirty=true provenance are retained.
+Source/head plans must retain the same source-diff digest. Every normal CI6
+gate remains required. No local test/build/compiler/analyzer/SQL or runtime
+effect occurred. Synthetic external facts do not qualify live adoption/capacity.
+
+## CI4 causal review (historical)
 
 Current CI4 completed all 56 checks with 53 successes, 2 failures and 1 expected
 publisher skip. All 131 unit and 2 ownership roots passed; each PostgreSQL 16/17 run executed
