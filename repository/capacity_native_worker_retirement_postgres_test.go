@@ -445,6 +445,16 @@ func (r *nativeAdmittedPGRuntime) Send(ctx context.Context, c model.CapacityNati
 	if e = json.Unmarshal([]byte(b.String()), &private); e != nil || !private.MutationPermitted {
 		return errNativeMember
 	}
+	// The actual SDK member decoder requires canonical UTC in its wire,
+	// including each cordon/evict/delete/registry grant, not just the provider.
+	var wire struct {
+		Context struct {
+			NotAfter string `json:"not_after"`
+		} `json:"context"`
+	}
+	if e = json.Unmarshal([]byte(b.String()), &wire); e != nil || wire.Context.NotAfter != private.Context.NotAfter.UTC().Format(time.RFC3339Nano) {
+		return fmt.Errorf("synthetic SDK member grant wire requires canonical UTC")
+	}
 	r.memberCalls.Add(1)
 	r.mu.Lock()
 	switch c.Action {
@@ -661,12 +671,15 @@ func TestNativeMemberAdmittedRetirementPostgresMissingOriginalReboundAndPDBHold(
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			if _, e := f.base.store.RetireAdmitted(ctx, f.owner, f.runtime.assessment); e == nil {
+			_, retireErr := f.base.store.RetireAdmitted(ctx, f.owner, f.runtime.assessment)
+			callerErr := ctx.Err()
+			originalDeadline, _ := ctx.Deadline()
+			if retireErr == nil {
 				t.Fatal("unsafe retirement completed")
 			}
 			calls := f.runtime.providerCalls.Load()
 			if fault == "missing-original" && calls != 1 || fault != "missing-original" && calls != 0 {
-				t.Fatal("provider mutation crossed the safety gate", calls, f.diagnostic(t))
+				t.Fatalf("provider mutation crossed the safety gate: provider=%d retire=%v caller=%v original_deadline=%s states=%s", calls, retireErr, callerErr, originalDeadline.UTC().Format(time.RFC3339Nano), f.diagnostic(t))
 			}
 			if strings.HasPrefix(fault, "node-label-") && f.runtime.memberCalls.Load() != 0 {
 				t.Fatal("incomplete admitted Node identity reached the first cordon send", f.diagnostic(t))

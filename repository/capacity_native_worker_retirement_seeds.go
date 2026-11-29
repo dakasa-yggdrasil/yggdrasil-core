@@ -84,7 +84,7 @@ func (s *CapacityNativeWorkerMemberStore) nextAdmittedSeed(ctx context.Context, 
 		}
 		c.NotAfter = nativeMemberMin(end, now.Add(time.Duration(p.NativeWorkerLifecycleBinding.Members.MaxPermitSeconds)*time.Second))
 		if deadline, ok := ctx.Deadline(); ok {
-			c.NotAfter = nativeMemberMin(c.NotAfter, deadline)
+			c.NotAfter = nativeMemberMin(c.NotAfter, deadline.UTC())
 		}
 		if capacity.NativeWorkerMemberContextValid(p, a, c, now, true) != nil {
 			return errNativeMember

@@ -150,7 +150,7 @@ func (st *nativeMemberStoreState) beginAdmittedRetirement(ctx context.Context, o
 		pool, b := p.NativeWorkerPoolBinding, p.NativeWorkerLifecycleBinding.Members
 		c := model.CapacityNativeWorkerMemberContext{Schema: model.CapacityNativeWorkerMemberContextSchema, PlanID: planID.String(), PermitID: permitID.String(), AttemptID: a.ID.String(), CoreSourceCommit: a.SourceCommit, Mode: "admitted", Action: "cordon", Actor: capacity.NativeWorkerMemberEndpoint(b.Writer, "ensure_native_worker_pool_member"), Observer: capacity.NativeWorkerMemberEndpoint(b.Reader, "observe_native_worker_pool_member"), PolicyID: a.PolicyID.String(), PolicyChecksum: a.PolicyChecksum, IntentGeneration: a.Generation, FencingToken: a.FencingToken, RealmNamespace: pool.RegistryRef.Namespace, RealmUID: pool.RealmUID, PoolUID: a.PoolUID, Owner: pool.Owner, Epoch: a.PoolEpoch, Profile: a.Profile, BirthSHA256: a.BirthSHA256, Physical: *a.Physical, OverlayIPv4: a.OverlayIPv4, Node: &model.CapacityNativeWorkerMemberNode{Name: name, UID: a.NodeUID, ProviderID: a.Physical.ProviderID}, Registry: a.Registry, BootstrapPolicySHA256: b.BootstrapPolicySHA256, AdmissionReceiptSHA256: receipt, NotAfter: nativeMemberMin(end, now.Add(time.Duration(b.MaxPermitSeconds)*time.Second))}
 		if deadline, ok := ctx.Deadline(); ok {
-			c.NotAfter = nativeMemberMin(c.NotAfter, deadline)
+			c.NotAfter = nativeMemberMin(c.NotAfter, deadline.UTC())
 		}
 		if capacity.NativeWorkerMemberContextValid(p, a, c, now, true) != nil {
 			return errNativeMember
