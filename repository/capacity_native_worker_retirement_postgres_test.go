@@ -69,16 +69,54 @@ type nativeAdmittedPGRuntime struct {
 	providerCutAge                                          time.Duration
 	providerResult                                          chan error
 	candidateLabelFault                                     string
+	networkCutAge                                           time.Duration
+	networkCutReady, networkCutRelease                      chan struct{}
+	networkCutOnce                                          sync.Once
 }
 type nativeAdmittedPGNetwork struct {
 	*networkPGRuntime
-	store CapacityNativeWorkerNetworkStore
-	calls atomic.Int32
+	store           CapacityNativeWorkerNetworkStore
+	calls           atomic.Int32
+	preparingRemove atomic.Bool
+	removeStage     string
+	removeError     error
+	removeExpiry    time.Time
+	removeCallerEnd time.Time
+	issueCutEnd     time.Time
+}
+
+func (r *nativeAdmittedPGNetwork) PrepareNetwork(ctx context.Context, p model.Manifest, a model.CapacityNativeWorkerAttempt, action string) (capacity.NativeWorkerNetworkPreparation, error) {
+	if action == "remove" {
+		r.preparingRemove.Store(true)
+	}
+	return r.networkPGRuntime.PrepareNetwork(ctx, p, a, action)
+}
+
+func (r *nativeAdmittedPGNetwork) removeBoundary() string {
+	r.networkMu.Lock()
+	defer r.networkMu.Unlock()
+	return fmt.Sprintf("stage=%s error=%v original_grant=%s caller=%s", r.removeStage, r.removeError, r.removeExpiry.UTC().Format(time.RFC3339Nano), r.removeCallerEnd.UTC().Format(time.RFC3339Nano))
 }
 
 func (r *nativeAdmittedPGNetwork) RequestNetworkMutation(ctx context.Context, p model.Manifest, action string, id uuid.UUID) (capacity.NativeWorkerNetworkRPCMutationResult, error) {
+	if action == "remove" {
+		original, e := r.store.load(ctx, p, id)
+		end, _ := ctx.Deadline()
+		r.networkMu.Lock()
+		r.removeStage, r.removeError = "load", e
+		r.removeExpiry, r.removeCallerEnd = original.Context.ExpiresAt, end
+		r.networkMu.Unlock()
+		if e != nil {
+			return capacity.NativeWorkerNetworkRPCMutationResult{}, e
+		}
+	}
 	caller := networkPGCaller(r.p, action)
 	g, e := r.store.Redeem(ctx, p, id, caller)
+	if action == "remove" {
+		r.networkMu.Lock()
+		r.removeStage, r.removeError = "redeem", e
+		r.networkMu.Unlock()
+	}
 	if e != nil {
 		return capacity.NativeWorkerNetworkRPCMutationResult{}, e
 	}
@@ -89,7 +127,17 @@ func (r *nativeAdmittedPGNetwork) RequestNetworkMutation(ctx context.Context, p 
 	original := networkPGOriginal(g, true)
 	original.CaptureComplete, original.ErrorClass = true, ""
 	if e = r.store.Receive(ctx, p, caller, original); e != nil {
+		if action == "remove" {
+			r.networkMu.Lock()
+			r.removeStage, r.removeError = "receive", e
+			r.networkMu.Unlock()
+		}
 		return capacity.NativeWorkerNetworkRPCMutationResult{}, e
+	}
+	if action == "remove" {
+		r.networkMu.Lock()
+		r.removeStage, r.removeError = "received", nil
+		r.networkMu.Unlock()
 	}
 	return capacity.NativeWorkerNetworkRPCMutationResult{}, nil
 }
@@ -216,6 +264,20 @@ func nativeAdmittedPGFixture(t *testing.T) nativeAdmittedPG {
 		end := nativeMemberMin(projection.ObservedAt.Add(30*time.Second), catalog.signed.Catalog.NotAfter)
 		if r.providerCutAge > 0 {
 			end = nativeMemberMin(end, projection.ObservedAt.Add(r.providerCutAge))
+		}
+		if r.network.preparingRemove.Load() && r.networkCutAge > 0 {
+			end = nativeMemberMin(end, projection.ObservedAt.Add(r.networkCutAge))
+			r.network.networkMu.Lock()
+			r.network.issueCutEnd = end
+			r.network.networkMu.Unlock()
+			if r.networkCutReady != nil {
+				r.networkCutOnce.Do(func() { close(r.networkCutReady) })
+				select {
+				case <-r.networkCutRelease:
+				case <-ctx.Done():
+					return NativeWorkerMemberVerifiedFence{}, ctx.Err()
+				}
+			}
 		}
 		return NativeWorkerMemberVerifiedFence{state: &nativeMemberVerifiedFenceState{Context: c, ContextSHA256: nativeMemberDigest(c), ProjectionSHA256: sha, OwnerScopeSHA256: owner.ownerScopeSHA256, SystemSourceCommit: owner.systemSource, CustodyReference: "ci-synthetic-current-cut/no-system-provider", WorkloadSnapshotSHA256: nativeMemberCurrentRevisionSnapshotSHA(revisionCut), ValidUntil: end, Projection: projection, revisions: revisionCut}}, nil
 	}
@@ -579,7 +641,7 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 			defer cancel()
 			completed, e := f.base.store.RetireAdmitted(ctx, f.owner, f.runtime.assessment)
 			if e != nil {
-				t.Fatalf("actual admitted chain held: %v; provider=%d member=%d network=%d states=%s", e, f.runtime.providerCalls.Load(), f.runtime.memberCalls.Load(), f.runtime.network.calls.Load(), f.diagnostic(t))
+				t.Fatalf("actual admitted chain held: %v; provider=%d member=%d network=%d states=%s network_boundary=%s", e, f.runtime.providerCalls.Load(), f.runtime.memberCalls.Load(), f.runtime.network.calls.Load(), f.diagnostic(t), f.runtime.network.removeBoundary())
 			}
 			if f.runtime.absentReads.Load() < 1 {
 				t.Fatal("chain skipped actual Node-absent/registration-present observations")
@@ -590,6 +652,17 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 			var wrapperEnd, providerEnd string
 			if e = f.base.f.db.QueryRowContext(ctx, `SELECT context->>'not_after',record#>>'{provider_context,not_after}' FROM public.capacity_native_worker_member_permits WHERE attempt_id=$1 AND action='provider_destroy'`, f.base.a.ID).Scan(&wrapperEnd, &providerEnd); e != nil || wrapperEnd != deadline.UTC().Format(time.RFC3339Nano) || providerEnd != wrapperEnd {
 				t.Fatal("provider grant changed the original deadline instant or failed canonical UTC custody", e)
+			}
+			var networkEnd string
+			if e = f.base.f.db.QueryRowContext(ctx, `SELECT record#>>'{context,expires_at}' FROM public.capacity_native_worker_network_permits WHERE attempt_id=$1 AND action='remove'`, f.base.a.ID).Scan(&networkEnd); e != nil {
+				t.Fatal("immutable network grant missing", e)
+			}
+			end, e := time.Parse(time.RFC3339Nano, networkEnd)
+			f.runtime.network.networkMu.Lock()
+			originalEnd := f.runtime.network.removeExpiry
+			f.runtime.network.networkMu.Unlock()
+			if e != nil || end.Location() != time.UTC || end.After(deadline) || !end.Equal(originalEnd) || networkEnd != end.UTC().Format(time.RFC3339Nano) {
+				t.Fatal("network grant exceeded or changed the original caller deadline", e, f.runtime.network.removeBoundary())
 			}
 			a, e := f.base.store.state.workers.Read(ctx, f.base.f.policy, f.base.a.ID)
 			if e != nil || a.State != "absent" {
@@ -800,5 +873,151 @@ func TestNativeMemberAdmittedRetirementPostgresProviderWaitUsesFinalDatabaseCloc
 	var state, token string
 	if err = f.base.f.db.QueryRowContext(ctx, `SELECT state,COALESCE(record->>'settlement_token_sha256','') FROM public.capacity_native_worker_member_permits WHERE attempt_id=$1 AND action='provider_destroy'`, f.base.a.ID).Scan(&state, &token); err != nil || state != "issued" || token != "" || f.runtime.providerCalls.Load() != 0 {
 		t.Fatal("final database clock failed to fence provider exposure", err, state)
+	}
+}
+
+// These are real worker transactions and manifest lock waits. External
+// observations remain the same explicit synthetic fixture; no test supplies an
+// expiry to the issuer or turns a serialized snapshot into authority.
+func TestNativeMemberAdmittedRetirementPostgresNetworkIssueUsesOriginalCutAndCaller(t *testing.T) {
+	for _, mode := range []string{"expired_cut_after_lock", "no_caller_deadline", "caller_cancelled_after_lock"} {
+		t.Run(mode, func(t *testing.T) {
+			f := nativeAdmittedPGFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			if mode == "no_caller_deadline" {
+				cancel()
+				ctx, cancel = context.WithCancel(context.WithoutCancel(t.Context()))
+				if _, present := ctx.Deadline(); present {
+					t.Fatal("caller unexpectedly has a deadline")
+				}
+			} else {
+				f.runtime.networkCutAge = 2 * time.Second
+				f.runtime.networkCutReady = make(chan struct{})
+				f.runtime.networkCutRelease = make(chan struct{})
+			}
+			finished := make(chan error, 1)
+			var once sync.Once
+			release := func() {
+				if f.runtime.networkCutRelease != nil {
+					once.Do(func() { close(f.runtime.networkCutRelease) })
+				}
+			}
+			var locker *sql.Tx
+			defer func() {
+				cancel()
+				release()
+				if locker != nil {
+					_ = locker.Rollback()
+				}
+				select {
+				case <-finished:
+				case <-time.After(2 * time.Second):
+					t.Error("network issue borrower did not join after cancellation")
+				}
+			}()
+			go func() {
+				_, e := f.base.store.RetireAdmitted(ctx, f.owner, f.runtime.assessment)
+				finished <- e
+			}()
+			if mode != "no_caller_deadline" {
+				select {
+				case <-f.runtime.networkCutReady:
+				case e := <-finished:
+					finished <- e
+					t.Fatal("driver returned before the actual network issue cut", e, f.runtime.network.removeBoundary())
+				case <-ctx.Done():
+					t.Fatal("network issue cut did not enter", ctx.Err())
+				}
+				var e error
+				locker, e = f.base.f.db.BeginTx(t.Context(), nil)
+				if e != nil {
+					t.Fatal(e)
+				}
+				var lockerPID int
+				if e = locker.QueryRowContext(t.Context(), "SELECT pg_backend_pid()").Scan(&lockerPID); e != nil {
+					t.Fatal(e)
+				}
+				var policyID uuid.UUID
+				if e = locker.QueryRowContext(t.Context(), `SELECT id FROM public.manifests WHERE id=$1 FOR UPDATE`, f.base.f.policy.ID).Scan(&policyID); e != nil {
+					t.Fatal(e)
+				}
+				release()
+				blocked := false
+				for !blocked {
+					if e = f.base.f.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)) AND query LIKE '%manifests%')`, lockerPID).Scan(&blocked); e != nil {
+						t.Fatal(e)
+					}
+					if !blocked {
+						select {
+						case e := <-finished:
+							finished <- e
+							t.Fatal("driver returned before the actual network issue lock wait", e)
+						case <-time.After(5 * time.Millisecond):
+						case <-ctx.Done():
+							t.Fatal(ctx.Err())
+						}
+					}
+				}
+				if mode == "caller_cancelled_after_lock" {
+					cancel()
+				} else {
+					f.runtime.network.networkMu.Lock()
+					end := f.runtime.network.issueCutEnd
+					f.runtime.network.networkMu.Unlock()
+					if end.IsZero() {
+						t.Fatal("actual original network cut deadline missing")
+					}
+					for {
+						var now time.Time
+						if e = f.base.f.db.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&now); e != nil {
+							t.Fatal(e)
+						}
+						if !now.Before(end.Add(time.Millisecond)) {
+							break
+						}
+						select {
+						case <-time.After(5 * time.Millisecond):
+						case <-ctx.Done():
+							t.Fatal(ctx.Err())
+						}
+					}
+				}
+				if e = locker.Rollback(); e != nil {
+					t.Fatal(e)
+				}
+				locker = nil
+			}
+			select {
+			case e := <-finished:
+				finished <- e
+				if e == nil {
+					t.Fatal("network issue ignored its missing or expired original bound")
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("network issue did not return after its closed boundary")
+			}
+			var removeRows, issueSeals int
+			if e := f.base.f.db.QueryRowContext(t.Context(), `SELECT count(*) FROM public.capacity_native_worker_network_permits WHERE attempt_id=$1 AND action='remove'`, f.base.a.ID).Scan(&removeRows); e != nil {
+				t.Fatal(e)
+			}
+			if e := f.base.f.db.QueryRowContext(t.Context(), `SELECT count(*) FROM public.capacity_native_worker_member_events e JOIN public.capacity_native_worker_member_plans p ON p.id=e.plan_id WHERE p.attempt_id=$1 AND e.kind='current_authority_network_issue'`, f.base.a.ID).Scan(&issueSeals); e != nil {
+				t.Fatal(e)
+			}
+			if removeRows != 0 || issueSeals != 0 || f.runtime.providerCalls.Load() != 1 || f.runtime.memberCalls.Load() != 4 || f.runtime.network.calls.Load() != 1 {
+				t.Fatal("network issue exposed a grant, seal or mutation past its original bound", removeRows, issueSeals, f.runtime.network.removeBoundary())
+			}
+			if mode != "expired_cut_after_lock" {
+				var planID uuid.UUID
+				if e := f.base.f.db.QueryRowContext(t.Context(), `SELECT id FROM public.capacity_native_worker_member_plans WHERE attempt_id=$1 AND mode='admitted'`, f.base.a.ID).Scan(&planID); e != nil {
+					t.Fatal(e)
+				}
+				if _, e := f.runtime.network.store.begin(ctx, f.base.f.policy, f.base.a.ID, "remove", planID); e == nil {
+					t.Fatal("same invalid caller obtained a replacement network grant")
+				}
+				if e := f.base.f.db.QueryRowContext(t.Context(), `SELECT count(*) FROM public.capacity_native_worker_network_permits WHERE attempt_id=$1 AND action='remove'`, f.base.a.ID).Scan(&removeRows); e != nil || removeRows != 0 {
+					t.Fatal("invalid caller retry changed immutable network history", e)
+				}
+			}
+		})
 	}
 }
