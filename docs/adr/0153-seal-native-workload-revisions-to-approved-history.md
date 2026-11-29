@@ -81,7 +81,11 @@ admission fence before reading bounded history. REPIN computes the normal
 checksum of the intended active NEW document, while persisting active=false;
 the later operator opening must compare-and-set the same ID, spec and checksum.
 A new manifest version would change the scope and is not an opening procedure.
-Publication advisory locks precede row locks, with the exact preimage rechecked.
+Publication advisory locks precede row locks, with the exact preimage rechecked. The NEW
+spec is round-tripped through PostgreSQL jsonb in that same transaction before
+computing its intended-active checksum, so the persisted representation and
+later same-ID opening agree. The global checksum engine and OLD stored
+checksums remain unchanged.
 REPIN's protected `member_bindings_file` now contains the closed
 `native_worker_member_repin_bindings_v1` envelope: `member_bindings` retains the
 unchanged startup `native_worker_member_bindings_v1` shape, and

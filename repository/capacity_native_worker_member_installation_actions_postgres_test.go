@@ -135,8 +135,11 @@ func TestNativeMemberInstallationPostgresCountsCompleteMemberHistoryWithoutRawCu
 	if old.Plans.CurrentRows != 0 || old.Permits.CurrentRows != 0 || old.Plans.UnsafeHistoricalRows < 1 || old.Events.UnsafeHistoricalRows < 1 || old.Plans.TotalRows != fresh.Plans.TotalRows || old.Events.TotalRows != fresh.Events.TotalRows {
 		t.Fatalf("repin discarded old unsettled history: %+v", old)
 	}
-	if !reflect.DeepEqual(fresh.Reads, old.Reads) {
-		t.Fatal("unrelated empty read history changed")
+	// The shared fixture deliberately exercises actual Read/ReceiveRead before
+	// Issue. Those captured reads follow their parent into HISTORY on repin;
+	// they remain retained and settled, rather than becoming empty or unsafe.
+	if fresh.Reads.TotalRows < 1 || fresh.Reads.CurrentRows != fresh.Reads.TotalRows || fresh.Reads.HistoricalRows != 0 || fresh.Reads.UnsafeCurrentRows != 0 || fresh.Reads.UnsafeHistoricalRows != 0 || fresh.Reads.MalformedRows != 0 || old.Reads.TotalRows != fresh.Reads.TotalRows || old.Reads.CurrentRows != 0 || old.Reads.HistoricalRows != fresh.Reads.TotalRows || old.Reads.UnsafeCurrentRows != 0 || old.Reads.UnsafeHistoricalRows != 0 || old.Reads.MalformedRows != 0 {
+		t.Fatalf("captured read history was omitted or misclassified: before=%+v after=%+v", fresh.Reads, old.Reads)
 	}
 }
 

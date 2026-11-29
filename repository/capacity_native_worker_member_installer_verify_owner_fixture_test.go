@@ -1311,3 +1311,64 @@ func TestNativeMemberInstallerOwnerAPICertificatesRetainsDERUntilVerification(t 
 		t.Fatal("hash-repinned invalid certificate signature passed the actual helper")
 	}
 }
+
+func TestNativeMemberInstallerOwnerProviderCertificatesRetainDERUntilVerification(t *testing.T) {
+	provider := newNativeMemberOwnerFiveTLS(t, "api.hetzner.cloud", nil, true)
+	r := provider.round(t, "Bearer synthetic-ci-provider-only", "GET", "/v1/servers?per_page=1", nil, []byte(`{"servers":[]}`), 200, true)
+	parent := &nativeMemberInstallerOriginalSet{values: map[string]*nativeMemberInstallerOriginalValue{}, now: r.completed, until: r.completed.Add(time.Minute), closed: &atomic.Bool{}}
+	defer parent.close()
+	v := nativeMemberOwnerVerifier{parent: parent, observedAt: r.completed, age: 30 * time.Second, webPKI: provider.roots}
+	leaf, e := x509.ParseCertificate(provider.leaf)
+	if e != nil || len(r.chain) != 2 {
+		t.Fatal("CI provider TLS did not return the original leaf and root chain")
+	}
+	end, e := v.certificates(r.chain, "api.hetzner.cloud", false, r.completed)
+	if e != nil || !end.Equal(leaf.NotAfter) || !parent.observedAt.Equal(r.completed) {
+		t.Fatal("valid provider chain failed the actual helper or changed its original completion")
+	}
+
+	// The input remains complete canonical DER/base64. No hash-only check
+	// substitutes for verifying this signature against the original root.
+	tampered := bytes.Clone(provider.leaf)
+	defer clear(tampered)
+	tampered[len(tampered)-1] ^= 1
+	if _, e := x509.ParseCertificate(tampered); e != nil {
+		t.Fatal("CI provider signature mutation changed certificate framing")
+	}
+	chain := append([]string{}, r.chain...)
+	chain[0] = nativeMemberOwnerFiveB64(tampered)
+	if _, e := v.certificates(chain, "api.hetzner.cloud", false, r.completed); e == nil {
+		t.Fatal("invalid provider signature passed the actual chain helper")
+	}
+}
+
+func TestNativeMemberInstallerOwnerEnrollmentAuthenticationRetainsDERUntilVerification(t *testing.T) {
+	principal := "system:serviceaccount:ci-native:observer"
+	api := newNativeMemberOwnerFiveTLS(t, "127.0.0.1", map[string][]string{principal: {"system:serviceaccounts", "system:serviceaccounts:ci-native"}}, false)
+	const path = "/v1-k3s/config"
+	r := api.round(t, principal, "GET", path, nil, []byte(`{"synthetic_ci_only":true}`), 200, false)
+	base := nativeMemberOwnerCoreFixture(t)
+	parent := &nativeMemberInstallerOriginalSet{values: map[string]*nativeMemberInstallerOriginalValue{}, now: r.completed, until: r.completed.Add(time.Minute), closed: &atomic.Bool{}}
+	defer parent.close()
+	contracts := nativeMemberInstallerContracts{}
+	contracts.backends.Items = []nativeMemberInstallerBackendItem{{Origin: api.server.URL, ServerName: api.name, CASHA256: nativeMemberRawSHA(api.ca), ServerCertificateSHA256: nativeMemberRawSHA(api.leaf)}}
+	v := nativeMemberOwnerVerifier{parent: parent, scope: base.verifier.scope, descriptor: base.verifier.descriptor, age: 30 * time.Second, contracts: contracts, materials: &nativeMemberInstallerBackendPKI{files: map[string][]byte{"api-ca": bytes.Clone(api.ca)}}}
+	original := nativeMemberOwnerEnrollmentAuthOriginal{Schema: "native_placement_enrollment_auth_original_v1", Scope: v.scope, SystemSourceCommit: v.descriptor.SystemSourceCommit, StartedAt: r.start, CompletedAt: r.completed, Origin: api.server.URL, ServerName: api.name, Path: path, User: "node", CredentialSHA256: strings.Repeat("b", 64), HTTPStatus: 200, BodySHA256: nativeMemberRawSHA(r.body), VerifiedCertificateChainB64URL: append([]string{}, r.chain...), BodyReadEOF: true, BodyCloseOK: true}
+	if e := v.auth(nativeMemberOwnerFiveJSON(t, original), path, original.CredentialSHA256, 200, false); e != nil || !parent.observedAt.Equal(r.completed) || !parent.until.Equal(r.start.Add(v.age)) {
+		t.Fatal("valid enrollment chain failed the actual auth helper or renewed its original clock")
+	}
+
+	// Preserve every original field and repin the mutated leaf's exact SHA.
+	// The scripted CI return proves chain handling only, not K3s node access.
+	tampered := bytes.Clone(api.leaf)
+	defer clear(tampered)
+	tampered[len(tampered)-1] ^= 1
+	if _, e := x509.ParseCertificate(tampered); e != nil {
+		t.Fatal("CI enrollment signature mutation changed certificate framing")
+	}
+	original.VerifiedCertificateChainB64URL[0] = nativeMemberOwnerFiveB64(tampered)
+	v.contracts.backends.Items[0].ServerCertificateSHA256 = nativeMemberRawSHA(tampered)
+	if e := v.auth(nativeMemberOwnerFiveJSON(t, original), path, original.CredentialSHA256, 200, false); e == nil {
+		t.Fatal("hash-repinned invalid signature passed the actual enrollment auth helper")
+	}
+}

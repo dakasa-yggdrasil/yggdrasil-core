@@ -351,8 +351,8 @@ func (v *nativeMemberOwnerVerifier) certificates(chain []string, name string, hi
 		if e != nil {
 			return time.Time{}, errNativeMember
 		}
+		defer clear(der)
 		cert, e := x509.ParseCertificate(der)
-		clear(der)
 		if e != nil || at.Before(cert.NotBefore) || !cert.NotAfter.After(at) {
 			return time.Time{}, errNativeMember
 		}
@@ -1191,9 +1191,9 @@ func (v *nativeMemberOwnerVerifier) auth(raw []byte, path, passwordSHA string, s
 		if e != nil {
 			return e
 		}
+		defer clear(der)
 		cert, e := x509.ParseCertificate(der)
 		hash := nativeMemberRawSHA(der)
-		clear(der)
 		if e != nil || at.Before(cert.NotBefore) || !cert.NotAfter.After(at) {
 			return errNativeMember
 		}

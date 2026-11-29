@@ -456,6 +456,15 @@ func nativeMemberInstallationChange(ctx context.Context, db *sql.DB, cfg nativeM
 		if !bytes.Equal(before, locked) {
 			return nil, nativeMemberInstallationFailure("repin_policy_recheck_changed", nil)
 		}
+		// REPIN pins the intended ACTIVE document using the exact spec bytes
+		// PostgreSQL will store. Checksum preserves RawMessage key order, while
+		// the jsonb cast may change it. This is local to REPIN; ordinary manifest
+		// publication and existing checksums retain their original contract.
+		var storedSpec []byte
+		if e := tx.QueryRowContext(ctx, `SELECT $1::jsonb`, []byte(privateSpec)).Scan(&storedSpec); e != nil {
+			return nil, nativeMemberInstallationFailure("repin_spec_jsonb", e)
+		}
+		privateSpec = json.RawMessage(storedSpec)
 		next := policy
 		next.Spec = privateSpec
 		newPolicy, e := parseCapacityPolicy(next)

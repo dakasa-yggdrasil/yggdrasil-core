@@ -171,6 +171,13 @@ files and descriptor17 are unchanged. Declared images are not qualified artifact
 or owner observations; independent pre-open gates still apply, and OLD history
 is never repinned.
 
+REPIN alone round-trips the proposed NEW spec through PostgreSQL jsonb in the
+same transaction after publication guards and the exact locked preimage check.
+That returned storage representation supplies normal policy validation, exact
+declaration comparison, the intended-active checksum and the closed CAS. This
+keeps the later same-ID opening on the persisted bytes; ordinary manifest
+checksum rules and OLD stored specs/checksums remain unchanged.
+
 The independently verified projection uses the existing ordered private fields
 objects, enforcement, legacy_controllers and observed_at. Its exact digest and
 original context/Source/scope/epoch/custody reference follow one owned cut into
