@@ -1,17 +1,17 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-28T22:16:28-03:00",
+  "generated_at": "2026-11-29T15:24:34-03:00",
   "primary_language": "go",
   "languages": {
-    ".go": 1974,
+    ".go": 2029,
     ".json": 265,
     ".py": 219,
-    ".sql": 125,
+    ".sql": 127,
     ".yaml": 14,
     ".yml": 41
   },
   "provenance": {
-    "commit": "3d57cf78a1ed3a4a5b69a7b1af45d5cf82352a08",
+    "commit": "fd848270347d0f6d154c28dc973eb0f78032346f",
     "dirty": true,
     "files": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "path": "docs/SERVICE_CONTRACT.yaml",
-        "sha256": "706cc1f2e4d4644e180cc19b02eec3d3c1f09266556e26b439628086c23a74b3"
+        "sha256": "ef7acadc9d5b8b6029e5c654b571dc565c72989758dca63d499d0aa0c99d718e"
       },
       {
         "path": "AGENTS.md",
@@ -65,33 +65,33 @@
   "top_dirs": [
     {
       "path": "repository",
-      "files": 604,
-      "kb": 8533
+      "files": 641,
+      "kb": 8926
     },
     {
       "path": "controllers/httpapi",
-      "files": 287,
-      "kb": 2947
+      "files": 290,
+      "kb": 2969
     },
     {
       "path": "controllers/message",
-      "files": 236,
-      "kb": 1998
+      "files": 238,
+      "kb": 2007
     },
     {
       "path": "internal/capacity",
-      "files": 213,
-      "kb": 2193
-    },
-    {
-      "path": "db/migrations",
-      "files": 121,
-      "kb": 1703
+      "files": 218,
+      "kb": 2223
     },
     {
       "path": "model",
-      "files": 120,
-      "kb": 661
+      "files": 127,
+      "kb": 697
+    },
+    {
+      "path": "db/migrations",
+      "files": 123,
+      "kb": 1748
     },
     {
       "path": "manifest",
@@ -105,8 +105,8 @@
     },
     {
       "path": "addons",
-      "files": 63,
-      "kb": 413
+      "files": 64,
+      "kb": 420
     },
     {
       "path": "internal/capacitynativeqemu",
@@ -180,7 +180,7 @@
     "event_schemas": 0
   },
   "database": {
-    "migrations": 121,
+    "migrations": 123,
     "notes": "Migrations presentes; recomendo 'forward-only' e ADR linkado."
   },
   "docs": {

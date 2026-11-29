@@ -1,10 +1,45 @@
 # Documentation freshness
 
-verified_at_commit: 3d57cf78a1ed3a4a5b69a7b1af45d5cf82352a08
-verified_diff_sha256: 8bbe3a6bf13a3946a837d18b4f3301bb6b02dc2563e6d83dd97e57b10510c49e
+verified_at_commit: fd848270347d0f6d154c28dc973eb0f78032346f
+verified_diff_sha256: cbd70862e8b8d8a3c658c85b8f7c1859359f9e36b4aea6a70b31f7ac3d3e5787
 reconciler_schema: 1
 
-Current packaging review: the existing protected local Native installation
+Current review: admitted worker retirement has an owned shrink parent, separate
+from pre-admission Abort. Workerless zero-idle cleanup has its own durable
+request, current signed workload observation and one Eviction permit, without
+an Attempt, Creator, Node or provider alias. Both paths keep final database
+clock checks, original custody, shared Pod arbitration and UNKNOWN receiving.
+Schemas124/125 and the opt-in runtime/callback configuration remain off until
+explicit operational configuration and independently qualified facts exist.
+
+The actual textual census generator retained 1100 production sources, 340 HTTP
+routes, 74 event emissions, 61 HTTP egress records and all prior source facts.
+SEMANTICS documents the new private interfaces and authority boundaries; all
+29 service-contract evidence hashes match their actual files. Existing accepted
+review artifacts and decisions remain intact. The ADR index contains 138 rows;
+the new decisions 0154/0155 are Proposed. No prior ADR Decision was changed.
+
+The select-only generator accounts for 127 unit, 33 PostgreSQL and 2 ownership
+roots: 162 distinct and 195 intended PostgreSQL16/17 matrix executions. These
+are authored CI selections, not local passes. The dedicated workflow requires
+clean compiled VCS Source and keeps census/logs outside the checkout. A bounded
+review found no DB-enabled workflow executing these new protected-factory tests
+without explicit buildvcs=true. The no-DB catch-all retains its existing PG skip.
+
+The installed CLI is the actual development/modified d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7,
+version dakasa dev (none). Its real schema-one plan selects five targets: machine
+context, freshness, repository summary, service contract and ADR index. Actual
+ai all output retains dirty=true and all ten input hashes, with Source fd848270347d0f6d154c28dc973eb0f78032346f.
+The guarded service contract was already reviewed and committed with Source;
+metadata does not rewrite it. Only generated context/summary, this stamp and
+ADR index are peripheral updates. Signing and normal hooks remain enabled.
+No local tests, builds, compilers, analyzers, SQL or provider operations ran.
+CI must qualify the complete changed and unchanged paths; no production adoption,
+SDK activation, capacity grant or paid VM effect is implied by this review.
+
+## Packaging review (historical)
+
+Previous packaging review: the existing protected local Native installation
 CLI is now built with CGO disabled and an explicit VCS stamp, and included as
 /app/yggdrasil in the same future image as the unchanged server. The Docker
 and release checks include its actual ELF architecture, exact Source revision
