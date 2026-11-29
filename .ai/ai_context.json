@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-28T20:41:51-03:00",
+  "generated_at": "2026-11-28T21:01:00-03:00",
   "primary_language": "go",
   "languages": {
     ".go": 1974,
@@ -11,7 +11,7 @@
     ".yml": 41
   },
   "provenance": {
-    "commit": "dc905cb5707fba8737d4969a962c796e58471e15",
+    "commit": "aca0f1f2c9c852f161dfec13c9329b7d059bfd14",
     "dirty": true,
     "files": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "path": "docs/SERVICE_CONTRACT.yaml",
-        "sha256": "b1a9ed2ee2e5f42da16a8db853202324566193f12213cee987fa3d60768a6b3b"
+        "sha256": "706cc1f2e4d4644e180cc19b02eec3d3c1f09266556e26b439628086c23a74b3"
       },
       {
         "path": "AGENTS.md",
@@ -66,7 +66,7 @@
     {
       "path": "repository",
       "files": 604,
-      "kb": 8527
+      "kb": 8533
     },
     {
       "path": "controllers/httpapi",

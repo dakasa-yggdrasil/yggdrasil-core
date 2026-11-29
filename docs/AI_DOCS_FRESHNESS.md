@@ -1,8 +1,47 @@
 # Documentation freshness
 
-verified_at_commit: dc905cb5707fba8737d4969a962c796e58471e15
-verified_diff_sha256: 4af9d910373c57dc22ed5b586bc18f50248c24789b05d1df534d4f59eb4ecd63
+verified_at_commit: aca0f1f2c9c852f161dfec13c9329b7d059bfd14
+verified_diff_sha256: 37ad76597caa9f6597d1c297e7325a9af9fa5c54fc7d3cb6d6725e5d65352a25
 reconciler_schema: 1
+
+Current successor review: retained CI4 originals show both WholeFive controls
+crossed credential inventory and then refused provider isolation. A bounded
+Source review found two further parsed-DER buffers cleared before chain
+verification, in provider certificates and enrollment authentication. Both
+helpers now retain their bounded original DER through verification. Two new
+actual-loopback TLS/mTLS regression roots require valid-chain acceptance and
+parseable signature-mutation refusal, with the enrollment leaf SHA repinned
+and original min clock checked. All prior controls and eleven coherent
+semantic adversaries remain unchanged. This is Source repair, not a current
+WholeFive pass; normal successor CI must execute the entire path.
+
+The REPIN-specific NEW spec is round-tripped through PostgreSQL jsonb after
+publication/row fences and the exact preimage check, in the same transaction.
+Its returned representation supplies normal validation, exact declarations,
+intended-active checksum and the closed CAS. The global checksum engine and
+OLD stored specs/checksums are unchanged. The PG history assertion now accounts
+for the actual setup Read/ReceiveRead records moving fully from CURRENT into
+HISTORY; every total is retained and unsafe/malformed reads remain forbidden.
+No SQL classifier, original expiry, authority criterion or runtime gate changed.
+
+The unchanged textual generator actually produced 1065 source records,
+61 HTTP-egress records and 73 public event records. Only the byte/hash records
+for two runtime files and five actual service-contract hashes changed. The
+select-only inventory contains 102 unit, 16 PostgreSQL and 2 ownership roots:
+120 distinct and 136 intended PostgreSQL16/17-matrix executions, with no prior
+root removed. No tests/build/compiler/analyzers/lint/vet/SQL ran locally.
+Future history-v2/backend-v3 work is design only and excluded from this Source.
+
+The actual installed development/modified CLI remains SHA256
+d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7,
+version dakasa dev (none). Its actual plan/ai all provenance keeps dirty=true;
+all ten input hashes and all five planned targets were reviewed against actual
+files. Prior reviews and original CI failures are preserved. Independent CI4
+long jobs continue without cancellation or rerun; every required current-head
+CI gate still must qualify. No clean/released binary, operational app-size or
+freshness capacity, provider switch, paid creation or runtime adoption is claimed.
+
+## CI4 preparation review (historical)
 
 Current successor review: retained CI3 originals report the member-history
 query SQLSTATE42725, Issue stage4 with zero authority resolver calls, refused
