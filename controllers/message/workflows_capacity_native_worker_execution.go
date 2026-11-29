@@ -16,6 +16,8 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
+type capacityNativeWorkerContextRead func(context.Context, model.CapacityObservationAdapterBinding, string, map[string]any, any) (string, error)
+
 var errNativeWorkerReceiving = errors.New("native worker remains in protected receiving or HOLD")
 
 func nativeWorkerExecutionCatalog(ts model.IntegrationTypeManifestSpec, operation string) bool {
@@ -104,7 +106,14 @@ func nativeWorkerPoolExecutionRead(ctx context.Context, conn *amqp.Connection, d
 
 // No workflow input reaches this function except the already resolved policy.
 // A single owner borrow covers the whole operation, including all callbacks.
-func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connection, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, workflow model.Manifest, result model.WorkflowRunStepResult, read func(model.CapacityObservationAdapterBinding, string, map[string]any, any) (string, error), fail func(...error) model.WorkflowRunStepResult) model.WorkflowRunStepResult {
+func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connection, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, workflow model.Manifest, result model.WorkflowRunStepResult, read func(model.CapacityObservationAdapterBinding, string, map[string]any, any) (string, error), fail func(...error) model.WorkflowRunStepResult, contextReads ...capacityNativeWorkerContextRead) model.WorkflowRunStepResult {
+	if len(contextReads) > 1 {
+		return fail()
+	}
+	var contextRead capacityNativeWorkerContextRead
+	if len(contextReads) == 1 {
+		contextRead = contextReads[0]
+	}
 	if !p.ExecutionEnabled || os.Getenv("YGGDRASIL_CAPACITY_EXECUTION_ENABLED") != "true" || p.NativeWorkerLifecycleBinding == nil || p.NativeWorkerLifecycleBinding.Network == nil || p.NativeWorkerLifecycleBinding.RegistryWriter == nil || capacityDispatchFence(ctx) != nil {
 		return fail()
 	}
@@ -131,13 +140,16 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 					*dst = *pool
 					return "observed", nil
 				}
+				if contextRead != nil {
+					return contextRead(c, b, op, in, out)
+				}
 				return read(b, op, in, out)
 			}
 			_, market, err := observeCapacityWorkerMarket(p, marketRead, time.Now().UTC())
 			return market, pool, err
 		}
 		executor, _ := callCtx.Value(capacityInvocationKey{}).(string)
-		store := repository.CapacityStore{DB: db, ExecutionEnabled: true, WorkflowID: workflow.ID, ExecutorID: executor, MarketObserver: observer}
+		store := repository.CapacityStore{DB: db, ExecutionEnabled: true, WorkflowID: workflow.ID, ExecutorID: executor, OriginalRunID: capacityDispatchOriginalRun(callCtx), MarketObserver: observer}
 		workers, err := repository.NativeWorkerRecordingStore(repository.CapacityNativeWorkerStore{Capacity: store, Runtime: scope.Workers, Enabled: true, Members: scope.Members}, scope.Workers)
 		if err != nil {
 			return err
@@ -147,7 +159,7 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 			return err
 		}
 		if parent.Phase == "proposed" {
-			if admissionOnly || parent.Decision.Action != "expand" || parent.Decision.Profile != parent.Assessment.Snapshot.Profile {
+			if admissionOnly || (parent.Decision.Action != "expand" && parent.Decision.Action != "drain") || parent.Decision.Profile != parent.Assessment.Snapshot.Profile {
 				return errNativeWorkerReceiving
 			}
 			a := model.CapacityAssessment{}
@@ -167,6 +179,42 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 			if err != nil {
 				return err
 			}
+		}
+		if parent.Phase == "draining" && parent.Decision.Action == "drain" {
+			if admissionOnly || scope.Members == nil || contextRead == nil {
+				return errNativeWorkerReceiving
+			}
+			refresh := func(c context.Context) (model.CapacityAssessment, error) {
+				if c == nil || c.Err() != nil || capacityDispatchFence(c) != nil {
+					return model.CapacityAssessment{}, errCapacityBoundAssessment
+				}
+				a := model.CapacityAssessment{}
+				for _, binding := range p.NativeWorkerPoolBinding.Signals {
+					var metric model.CapacityMetricRangeObservation
+					status, e := contextRead(c, binding.Adapter, capacity.ObserveMetricRange, map[string]any{"binding": binding.BindingName}, &metric)
+					if e != nil || status != "succeeded" || c.Err() != nil {
+						return a, errCapacityBoundAssessment
+					}
+					evidence, e := capacity.BoundMetricEvidence(p, binding, metric, time.Now().UTC())
+					if e != nil {
+						return a, e
+					}
+					a.Evidence = append(a.Evidence, evidence)
+				}
+				var e error
+				a.Market, a.NativeWorkerPool, e = observer(c, policy)
+				if e != nil {
+					return a, e
+				}
+				a.Snapshot, e = capacity.NativeWorkerPoolSnapshot(p, a.NativeWorkerPool, time.Now().UTC())
+				return a, e
+			}
+			completed, e := scope.Members.RetireAdmitted(callCtx, store, refresh)
+			if e != nil {
+				return e
+			}
+			result.Metadata = map[string]any{"mode": "native_worker_pool_v1", "intent": completed, "provider_execution_enabled": true}
+			return nil
 		}
 		session, err := workers.OpenNativeExecution(callCtx, policy, workflow.ID)
 		if err != nil {

@@ -74,6 +74,8 @@ func nativeMemberInstallerWorkloadListPath(phase, namespace, kind string) (strin
 		return "apps/v1", "ReplicaSet", "/apis/apps/v1/namespaces/" + namespace + "/replicasets", nil
 	case "pods":
 		return "v1", "Pod", "/api/v1/namespaces/" + namespace + "/pods", nil
+	case "poddisruptionbudgets":
+		return "policy/v1", "PodDisruptionBudget", "/apis/policy/v1/namespaces/" + namespace + "/poddisruptionbudgets", nil
 	}
 	return "", "", "", errNativeMember
 }

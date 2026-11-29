@@ -9,15 +9,17 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
 	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
 )
 
 // Only the custody factory constructs this from independently interpreted
 // originals. Lineage is keyed by immutable revision digest, not Pod labels.
 type nativeMemberRevisionCut struct {
-	Binding  model.CapacityNativeWorkerRevisionBinding
-	Catalogs []*NativeWorkerMemberVerifiedRevisionCatalog
-	Lineage  map[string][]model.CapacityNativeWorkerMemberController
+	Binding   model.CapacityNativeWorkerRevisionBinding
+	Catalogs  []*NativeWorkerMemberVerifiedRevisionCatalog
+	Lineage   map[string][]model.CapacityNativeWorkerMemberController
+	Workloads map[string]nativeMemberWorkloadCurrent
 }
 
 func (nativeMemberRevisionCut) Format(s fmt.State, _ rune) {
@@ -53,6 +55,19 @@ func nativeMemberRevisionCutClone(c *nativeMemberRevisionCut) (*nativeMemberRevi
 			return nil, errNativeMember
 		}
 		out.Lineage[key] = append([]model.CapacityNativeWorkerMemberController(nil), lineage...)
+	}
+	if c.Workloads != nil {
+		out.Workloads = make(map[string]nativeMemberWorkloadCurrent, len(c.Workloads))
+		for id, current := range c.Workloads {
+			if id != current.Roster.ContractID || nativeMemberWorkloadCurrentValid(current, c.Binding) == false {
+				return nil, errNativeMember
+			}
+			current.Roster.Pods = append([]model.CapacityNativeWorkerWorkloadRosterPod{}, current.Roster.Pods...)
+			out.Workloads[id] = current
+		}
+		if len(out.Workloads) != len(c.Binding.StableContracts) {
+			return nil, errNativeMember
+		}
 	}
 	return out, nil
 }
@@ -143,9 +158,36 @@ func nativeMemberRevisionContextAt(c model.CapacityNativeWorkerMemberContext, cu
 		return errNativeMember
 	}
 	s := c.WorkloadRevision
-	v, _, e := nativeMemberRevisionApproval(cut, s.RevisionSHA256, c.Action == "bind_pod", now)
+	v, approval, e := nativeMemberRevisionApproval(cut, s.RevisionSHA256, c.Action == "bind_pod", now)
 	if e != nil || s.Schema != model.CapacityNativeWorkerRevisionSealSchema || s.CatalogID != cut.Binding.CatalogID || !nativeMemberRevisionHash(s.SnapshotSHA256) || s.Sequence < 1 || s.Sequence > v.signed.Catalog.Sequence {
 		return errNativeMember
+	}
+	if c.Action == "bind_pod" && approval.Identity.PodContract.ZeroIdle {
+		current, ok := cut.Workloads[approval.Identity.ContractID]
+		if !ok || !nativeMemberWorkloadCurrentValid(current, cut.Binding) || current.DesiredReplicas < 1 || current.ActiveRevisionSHA256 != s.RevisionSHA256 {
+			return errNativeMember
+		}
+	}
+	if c.Action == "evict_pod" {
+		current, present := cut.Workloads[approval.Identity.ContractID]
+		if approval.Identity.PodContract.ZeroIdle && (!present || !nativeMemberWorkloadCurrentValid(current, cut.Binding)) {
+			return errNativeMember
+		}
+		if proof := c.WorkloadDownProof; proof != nil {
+			if !present || !capacity.NativeWorkerWorkloadDownProofValid(*proof, current.Roster, now, c.NotAfter) {
+				return errNativeMember
+			}
+			actual, e := nativeMemberWorkloadDownProof(current, approval.Identity.PodContract)
+			if e != nil {
+				return e
+			}
+			actual.ObservedAt = proof.ObservedAt // compare immutable facts, never remint the original time
+			if actual != *proof {
+				return errNativeMember
+			}
+		} else if present && approval.Identity.PodContract.ZeroIdle && current.DesiredReplicas == 0 {
+			return errNativeMember
+		}
 	}
 	return nil
 }

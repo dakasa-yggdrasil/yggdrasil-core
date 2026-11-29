@@ -155,6 +155,16 @@ func (r *NativeWorkerConcreteAbortRuntime) BoundToDatabase(db *sql.DB) bool {
 }
 
 func (r *NativeWorkerConcreteAbortRuntime) ObserveAbort(ctx context.Context, policy model.Manifest, a model.CapacityNativeWorkerAttempt) (model.CapacityNativeWorkerAbortObservation, error) {
+	return r.observeCleanup(ctx, policy, a, false)
+}
+
+// The installed reader is borrowed as GET-only facts. Admitted retirement has
+// its own Store/plan/lease/provider right; no AbortPermit or AbortStore is used.
+func (r *NativeWorkerConcreteAbortRuntime) ObserveAdmittedRetirement(ctx context.Context, policy model.Manifest, a model.CapacityNativeWorkerAttempt) (model.CapacityNativeWorkerAbortObservation, error) {
+	return r.observeCleanup(ctx, policy, a, true)
+}
+
+func (r *NativeWorkerConcreteAbortRuntime) observeCleanup(ctx context.Context, policy model.Manifest, a model.CapacityNativeWorkerAttempt, admittedRetirement bool) (model.CapacityNativeWorkerAbortObservation, error) {
 	zero := model.CapacityNativeWorkerAbortObservation{}
 	if r == nil || r.nativeWorkerConcreteAbortState == nil || ctx == nil || ctx.Err() != nil {
 		return zero, errNativeWorkerConcreteAbort
@@ -169,8 +179,11 @@ func (r *NativeWorkerConcreteAbortRuntime) ObserveAbort(ctx context.Context, pol
 	defer n.mu.RUnlock()
 	n.workers.mu.RLock()
 	defer n.workers.mu.RUnlock()
-	if !n.boundLocked(policy) || !n.workers.policyMatches(r.policy) || !n.attemptBoundLocked(a) ||
-		a.State != "acknowledged" && a.State != "registered" && a.State != "aborting" || a.Physical == nil || !capacity.ValidDigest(a.BirthSHA256) {
+	stateAllowed := a.State == "acknowledged" || a.State == "registered" || a.State == "aborting"
+	if admittedRetirement {
+		stateAllowed = a.State == "admitted" || a.State == "draining"
+	}
+	if !n.boundLocked(policy) || !n.workers.policyMatches(r.policy) || !n.attemptBoundLocked(a) || !stateAllowed || a.Physical == nil || !capacity.ValidDigest(a.BirthSHA256) {
 		return zero, errNativeWorkerConcreteAbort
 	}
 	if !r.readClientsBound() {
@@ -216,7 +229,11 @@ func (r *NativeWorkerConcreteAbortRuntime) ObserveAbort(ctx context.Context, pol
 		return zero, errNativeWorkerConcreteAbort
 	}
 	o := model.CapacityNativeWorkerAbortObservation{ResourceFootprint: cleanup.Footprint, ProviderOutcome: outcome, ProviderEvidenceSHA256: cleanup.EvidenceSHA256, AncillaryChargesClosed: charges, ChargeEvidenceSHA256: cleanup.EvidenceSHA256}
-	o, err = capacity.NativeWorkerApplyAbortInventory(r.spec, a, inventory, o, time.Now().UTC())
+	applyInventory := capacity.NativeWorkerApplyAbortInventory
+	if admittedRetirement {
+		applyInventory = capacity.NativeWorkerApplyAdmittedRetirementInventory
+	}
+	o, err = applyInventory(r.spec, a, inventory, o, time.Now().UTC())
 	if err != nil {
 		return zero, errNativeWorkerConcreteAbort
 	}
@@ -252,7 +269,7 @@ func (r *NativeWorkerConcreteAbortRuntime) ObserveAbort(ctx context.Context, pol
 	if _, _, err = capacity.NativeWorkerCleanupOutcome(r.spec, a, launch, historical, cleanup, now); err != nil {
 		return zero, errNativeWorkerConcreteAbort
 	}
-	if _, err = capacity.NativeWorkerApplyAbortInventory(r.spec, a, inventory, o, now); err != nil {
+	if _, err = applyInventory(r.spec, a, inventory, o, now); err != nil {
 		return zero, errNativeWorkerConcreteAbort
 	}
 	return o, nil

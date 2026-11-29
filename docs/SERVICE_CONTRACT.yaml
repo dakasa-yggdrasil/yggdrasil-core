@@ -3,7 +3,7 @@
     {
       "evidence": "docs/service-contract/source/http-egress.json",
       "id": "http_and_rpc_egress_callsites",
-      "sha256": "092f7091f2b87a800862706888d8fe9fc67a81fe76aec8d178fb97e03a6bc599"
+      "sha256": "443eb2a289f7cc07e4498557b084785b850caa19d0ab7e35fd1d1dbb6862a7a1"
     },
     {
       "evidence": "docs/service-contract/source/provider-sdk-operations.json",
@@ -13,7 +13,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "parameterized_destination_families",
-      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
+      "sha256": "b25e839662c2e3a7f4c373ccef2dca228d631c01770a31a6a19275f9aac81bba"
     }
   ],
   "consumes": [
@@ -25,7 +25,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "http_inbound_protocols_and_auth",
-      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
+      "sha256": "b25e839662c2e3a7f4c373ccef2dca228d631c01770a31a6a19275f9aac81bba"
     },
     {
       "evidence": "go.mod",
@@ -118,24 +118,24 @@
     {
       "evidence": "docs/service-contract/source/authentication-dispatch.json",
       "id": "auth_dispatch_source_functions",
-      "sha256": "23e5f15fe4c9647c01644ddccc51fc5f64f8e9ccd1492cbdb145c4d5d76c1167"
+      "sha256": "62a1a81547984cd24be7cc3c30e118929959c544b8b40423a54a594c9eef9c40"
     },
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_probe_resource_private_mtls_callbacks",
-      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
+      "sha256": "b25e839662c2e3a7f4c373ccef2dca228d631c01770a31a6a19275f9aac81bba"
     },
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_member_private_mtls_and_stock_bind_callbacks",
-      "sha256": "82bec290f5f6168b6971570806361b6c3593ebeb42e4ccbf5074d8e9a3552b13"
+      "sha256": "b25e839662c2e3a7f4c373ccef2dca228d631c01770a31a6a19275f9aac81bba"
     }
   ],
   "produces": [
     {
       "evidence": "docs/service-contract/source/event-emissions.json",
       "id": "transactional_event_emission_sites",
-      "sha256": "1aaf3311a91ecc4c71fcfc96f3e76b078c17358372233e56b0e3b72d3071668c"
+      "sha256": "d306db38b7211d1630a597fd153425d72e71ebbdb3b23ab8b7ce11b1a1918e9f"
     },
     {
       "evidence": "docs/service-contract/source/event-schemas.json",
@@ -159,7 +159,7 @@
   "source_inventory": {
     "evidence": "docs/service-contract/source/sources.json",
     "id": "complete_runtime_source_census",
-    "sha256": "55f3e1765e6cc4ffd6ddab47aebbff903a7ee243cd093220c40f98d413227973"
+    "sha256": "04e902ab1a24c747633b2d5b497242f2396b42b7e719d721bffc97c7dec48815"
   },
   "unresolved": []
 }

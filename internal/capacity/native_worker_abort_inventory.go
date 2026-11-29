@@ -26,6 +26,20 @@ func NativeWorkerAbortInventoryPolicy(p model.CapacityPolicySpec) (model.Capacit
 // Every nonterminal Pod counts. A missing Node, missing Lease, or expired
 // provider permit never substitutes for the complete original-name inventory.
 func NativeWorkerApplyAbortInventory(p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, in model.CapacityNativeWorkerAbortInventoryObservation, o model.CapacityNativeWorkerAbortObservation, now time.Time) (model.CapacityNativeWorkerAbortObservation, error) {
+	return nativeWorkerApplyCleanupInventory(p, a, in, o, now, false)
+}
+
+// Separate admitted GET-only facts. A deleted admitted Node and its still-
+// retained admitted registry row are different facts until registry CAS. This
+// is not Abort send authority and never alters the observed admission/taints.
+func NativeWorkerApplyAdmittedRetirementInventory(p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, in model.CapacityNativeWorkerAbortInventoryObservation, o model.CapacityNativeWorkerAbortObservation, now time.Time) (model.CapacityNativeWorkerAbortObservation, error) {
+	if (a.State != "admitted" && a.State != "draining") || !nativeMemberUUID(a.NodeUID) {
+		return model.CapacityNativeWorkerAbortObservation{}, errNativeCleanup
+	}
+	return nativeWorkerApplyCleanupInventory(p, a, in, o, now, true)
+}
+
+func nativeWorkerApplyCleanupInventory(p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, in model.CapacityNativeWorkerAbortInventoryObservation, o model.CapacityNativeWorkerAbortObservation, now time.Time, admittedRetirement bool) (model.CapacityNativeWorkerAbortObservation, error) {
 	zero := model.CapacityNativeWorkerAbortObservation{}
 	bound, err := NativeWorkerAbortInventoryPolicy(p)
 	if err != nil || a.Physical == nil {
@@ -71,7 +85,7 @@ func NativeWorkerApplyAbortInventory(p model.CapacityPolicySpec, a model.Capacit
 		admitted = entry.Admission.State == "admitted"
 	}
 	if len(phase.Candidates) == 0 {
-		if !phase.CandidateAbsenceProven || admitted {
+		if !phase.CandidateAbsenceProven || admitted && (!admittedRetirement || a.State != "draining") {
 			return zero, errNativeCleanup
 		}
 		o.NodeState = "none_confirmed"

@@ -20,7 +20,8 @@ func (st *nativeMemberStoreState) grantCurrentTx(ctx context.Context, tx *sql.Tx
 		return e
 	}
 	plan, e := nativeMemberPlanLoadTx(ctx, tx, st.policy, planID)
-	if e != nil || plan.State != "active" || plan.Identity.SourceCommit != a.SourceCommit || plan.Identity.BirthSHA256 != a.BirthSHA256 || plan.Identity.Generation != a.Generation || plan.Identity.Fence != a.FencingToken {
+	admittedParent := plan.Identity.Kind == "retirement" && plan.Identity.Mode == "admitted" && plan.Identity.ParentKind == model.CapacityNativeWorkerAdmittedRetirementOrigin && plan.Identity.AdmittedParent != nil
+	if e != nil || plan.State != "active" || plan.Identity.SourceCommit != a.SourceCommit || plan.Identity.BirthSHA256 != a.BirthSHA256 || !admittedParent && (plan.Identity.Generation != a.Generation || plan.Identity.Fence != a.FencingToken) {
 		return errNativeMember
 	}
 	if e = st.parentCurrentTx(ctx, tx, p, a, plan.Identity.Kind, now); e != nil {
@@ -73,6 +74,14 @@ func (s *CapacityNativeWorkerMemberStore) Redeem(ctx context.Context, in model.C
 		return empty, errNativeMember
 	}
 	facts := qualified.facts
+	planID, e := nativeMemberUUID(r.Context.PlanID)
+	if e != nil {
+		return empty, e
+	}
+	evidence, evidenceEnd, e := st.admittedEvidenceFor(ctx, planID, qualified)
+	if e != nil {
+		return empty, e
+	}
 	st, e = s.acquire()
 	if e != nil {
 		return empty, e
@@ -102,7 +111,30 @@ func (s *CapacityNativeWorkerMemberStore) Redeem(ctx context.Context, in model.C
 		if e = nativeMemberOriginalRevisionTx(ctx, tx, st.policy, current.Context, qualified.cut.verified.state.revisions); e != nil {
 			return e
 		}
-		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, current.Context.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified)); e != nil {
+		if current.Context.Pod != nil && (current.Context.Action == "bind_pod" || current.Context.Action == "evict_pod") {
+			if e = nativeWorkloadEvictionBindFreeTx(ctx, tx, current.Context.RealmUID, current.Context.Pod.UID); e != nil {
+				return e
+			}
+		}
+		if evidence != nil {
+			plan, err := nativeMemberPlanLoadTx(ctx, tx, st.policy, planID)
+			if err != nil || current.RetirementEvidence == nil || current.RetirementEvidence.OriginalDecisionSHA256 != evidence.OriginalDecisionSHA256 {
+				return errNativeMember
+			}
+			checkedEnd, err := st.admittedEvidenceTx(ctx, tx, p, actual, plan, evidence, qualified, now)
+			if err != nil {
+				return err
+			}
+			evidenceEnd = nativeMemberMin(evidenceEnd, checkedEnd)
+			if evidenceEnd.Before(current.Context.NotAfter) {
+				return errNativeMember
+			}
+		}
+		caps := []time.Time{current.Context.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified)}
+		if evidence != nil {
+			caps = append(caps, evidenceEnd)
+		}
+		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, caps...); e != nil {
 			return errNativeMember
 		}
 		if e = st.currentFactsValidAt(p, actual, current.Context, qualified, false, false, now); e != nil {

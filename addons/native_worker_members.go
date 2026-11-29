@@ -25,6 +25,7 @@ type nativeWorkerMemberFiles struct {
 	File      string                                       `json:"file"`
 	SHA256    string                                       `json:"sha256"`
 	Installer *repository.NativeWorkerMemberInstallerFiles `json:"installer,omitempty"`
+	Workload  *repository.NativeWorkerWorkloadFiles        `json:"workload,omitempty"`
 }
 
 type nativeWorkerMemberOwner struct {
@@ -34,6 +35,7 @@ type nativeWorkerMemberOwner struct {
 	listeners []*httpapi.NativeWorkerMemberListener
 	clients   []*capacity.NativeWorkerRPCClient
 	authority *repository.NativeWorkerMemberCurrentAuthority
+	workload  *nativeWorkerWorkloadOwner
 	closed    bool
 	closeErr  error
 }
@@ -98,11 +100,17 @@ func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Ma
 	// exact active recovery workflow; stock Bind has its distinct TLS parent.
 	base := repository.CapacityNativeWorkerStore{Capacity: repository.CapacityStore{DB: db, WorkflowID: wf.ID, ExecutorID: uuid.NewString(), ExecutionEnabled: os.Getenv("YGGDRASIL_CAPACITY_EXECUTION_ENABLED") == "true"}, Runtime: workers, Enabled: os.Getenv("YGGDRASIL_NATIVE_WORKER_LIFECYCLE_ENABLED") == "true"}
 	abort := &repository.CapacityNativeWorkerAbortStore{Workers: base, Runtime: abortRuntime, RecoveryWorkflowID: wf.ID, Enabled: os.Getenv("YGGDRASIL_NATIVE_WORKER_ABORT_ENABLED") == "true"}
-	o.store, e = repository.NewCapacityNativeWorkerMemberStoreFromProtectedFile(base, policy, o.runtime, abort, network, message.NewNativeWorkerMemberProviderAbortPort(db, broker, mutations), files.File, files.SHA256)
+	o.store, e = repository.NewCapacityNativeWorkerMemberStoreWithAdmittedRetirementFromProtectedFile(base, policy, o.runtime, abort, network, message.NewNativeWorkerMemberProviderAbortPort(db, broker, mutations), message.NewNativeWorkerMemberAdmittedProviderPort(db, broker, mutations), abortRuntime, files.File, files.SHA256)
 	if e != nil {
 		return nil, errNativeWorkerInstallation
 	}
 	abort.Members = o.store
+	if files.Workload != nil {
+		o.workload, e = newNativeWorkerWorkloadOwner(ctx, db, policy, files.SHA256, *files.Workload, broker)
+		if e != nil {
+			return nil, errNativeWorkerInstallation
+		}
+	}
 	callbacks, e := repository.NativeWorkerMemberCallbacksConfiguration(policy, files.File, files.SHA256)
 	if e != nil {
 		return nil, errNativeWorkerInstallation
@@ -124,7 +132,11 @@ func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Ma
 		if cb.Role == repository.NativeMemberWriterRole || cb.Role == repository.NativeMemberReaderRole || cb.Role == repository.NativeMemberControllerRole {
 			revisionBindingSHA = o.authority.RevisionBindingSHA256()
 		}
-		listener, e := httpapi.NewNativeWorkerMemberListener(httpapi.NativeWorkerMemberListenerConfig{Role: cb.Role, Transport: transport, StockProfileSourceCommit: cb.StockProfileSourceCommit, StockProfileSHA256: cb.StockProfileSHA256, ApprovedRevisionBindingSHA256: revisionBindingSHA}, backend)
+		workload, workloadErr := o.workload.listener(cb.Role)
+		if workloadErr != nil {
+			return nil, errNativeWorkerInstallation
+		}
+		listener, e := httpapi.NewNativeWorkerMemberListener(httpapi.NativeWorkerMemberListenerConfig{Role: cb.Role, Transport: transport, StockProfileSourceCommit: cb.StockProfileSourceCommit, StockProfileSHA256: cb.StockProfileSHA256, ApprovedRevisionBindingSHA256: revisionBindingSHA, Workload: workload}, backend)
 		if key, yes := material.Certificate.PrivateKey.(ed25519.PrivateKey); yes {
 			clear(key)
 		}
@@ -134,6 +146,11 @@ func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Ma
 		}
 		o.listeners = append(o.listeners, listener)
 		if e = listener.Start(ctx); e != nil {
+			return nil, errNativeWorkerInstallation
+		}
+	}
+	if o.workload != nil {
+		if e = o.workload.Start(ctx); e != nil {
 			return nil, errNativeWorkerInstallation
 		}
 	}
@@ -157,6 +174,15 @@ func (o *nativeWorkerMemberOwner) Close() error {
 	defer o.mu.Unlock()
 	if o.closed || errors.Is(o.closeErr, runtime.ErrDependencyShutdownHeld) {
 		return o.closeErr
+	}
+	if o.workload != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+		e := o.workload.StopAndJoin(ctx)
+		cancel()
+		if e != nil {
+			o.closeErr = errors.Join(e, runtime.ErrDependencyShutdownHeld)
+			return o.closeErr
+		}
 	}
 	if o.store != nil {
 		o.store.Seal()
@@ -198,6 +224,9 @@ func (o *nativeWorkerMemberOwner) Close() error {
 		}
 	}
 	var errs []error
+	if o.workload != nil {
+		errs = append(errs, o.workload.Close())
+	}
 	if o.store != nil {
 		errs = append(errs, o.store.Close())
 	}

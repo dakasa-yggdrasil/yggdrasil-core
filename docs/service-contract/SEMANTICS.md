@@ -134,6 +134,56 @@ response additionally carries its exact protected approval-binding digest and
 original/current signed workload approval; old input bytes remain compatible.
 Final grants lock the same accepted catalog heads before the database clock.
 
+Admitted worker shrink uses the retained, separately claimed down intent and
+dispatch as its own parent. It cannot borrow the pre-admission Abort family.
+The optional destroy-only origin `admitted_retirement_v1` selects fixed GET
+`/internal/capacity/native-workers/admitted-retirement-permits/read` and POST
+`redeem`/`receive` under that prefix on the existing private role listeners.
+Reads always report both permission flags false; only a successful atomic
+redemption grants its one effect. The owned sequence remains cordon, current
+PDB-aware UID/RV Eviction, independent zero ALL target Pods, one provider send,
+original custody, independent absence/closed charges, Node deletion, registry
+CAS, network removal and final Attempt/IPAM/event settlement. The current
+remaining useful floor and complete demand are read without resetting the
+original down decision, hysteresis or child deadline. Missing/exposed originals
+retain UNKNOWN and receiving ownership; they never become absent by expiry.
+
+Signed PodContracts may explicitly opt into `zero_idle` with minimum zero;
+false/omission retains the old signed bytes and minimum one. KEDA remains the
+replica owner. Actual desired zero is observable and refuses Bind. A separate
+`workload_zero_idle_v1` family cleans genuinely unbound Pods before any Worker
+exists, without Attempt, Creator, Node, physical or provider aliases. Its fixed
+callback prefix is `/internal/capacity/native-workers/workload-eviction-permits/`
+with only GET `read` and POST `redeem`/`receive`. Closed observation selectors use
+the real durable `request_id`; effect selectors use the actual `permit_id`.
+Reader and writer reuse their existing Adapter5/Source/scope identities through
+distinct explicitly configured private binding names. Read flags remain false;
+reconciliation is Go-only and an HTTP response never grants an Eviction.
+
+The distinct protected workload factory verifies the signed physical custody,
+actual transport/API PKI, two host associations, Realm and complete current
+Deployment/ReplicaSet/namespace Pod/PDB originals, full approved binding and the
+selected signed catalog outside effect transactions. It preserves the target
+selector/RS union and ALL namespace Pod UIDs separately. Positive desired counts
+remain readonly with no candidates. Matching PDBs need a real positive generation,
+observed generation and disruption allowance. Immutable snapshots use private
+AEAD; original approval identity and minALL clocks are never refreshed by reads.
+Effects require desired zero, exact Pod UID/RV/revision, fresh preflight before
+and after the atomic grant and the final database clock after policy/catalog,
+owner/head and shared realm/Pod locks. Member Bind/Evict and workerless cleanup
+share that arbiter. Historical receiving persists original bytes; exposed rights
+close only from independently verified not-sent custody or a fresh complete
+inventory proving the old UID absent. Issued cancellation requires an explicit
+CAS proving that no token or dispatch was exposed. No owner5, global uncertainty,
+Node absence or provider authority is inferred from this workload-only schema.
+
+The optional workload protected configuration is absent/off by default and
+does not weaken the full member constructor. Shutdown seals new work and joins
+original receiving before releasing keys or lower dependencies. The existing
+four installation-history lanes now count ALL member/admitted/workload records,
+including old and UNKNOWN rights without a TTL filter. These Source paths and
+synthetic CI fixtures do not establish operational adoption or a paid VM effect.
+
 The protected backend contract may opt into `native_original_packs_zlib_v2`.
 Only that mode uses fixed workload LIST pages of three items, at most 128 pages
 per namespace/kind/bracket. Exact predecessor cursors, canonical queries and a

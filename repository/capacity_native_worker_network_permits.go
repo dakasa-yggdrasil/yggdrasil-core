@@ -41,6 +41,7 @@ type nativeWorkerNetworkRecord struct {
 	OriginalCallerClosed bool                                             `json:"original_caller_closed"`
 	Original             *model.CapacityNativeWorkerNetworkOriginalReturn `json:"original,omitempty"`
 	Observation          *model.CapacityNativeWorkerNetworkObservation    `json:"observation,omitempty"`
+	AdmittedPlanID       string                                           `json:"admitted_plan_id,omitempty"`
 }
 
 type CapacityNativeWorkerNetworkCaller struct {
@@ -155,8 +156,17 @@ func nativeNetworkOriginalCallerClosed(g model.CapacityNativeWorkerNetworkGrant,
 
 func (s CapacityNativeWorkerNetworkStore) current(ctx context.Context, tx *sql.Tx, policy model.Manifest, p model.CapacityPolicySpec, a model.CapacityNativeWorkerAttempt, r nativeWorkerNetworkRecord, now time.Time) error {
 	life := p.NativeWorkerLifecycleBinding
-	if !s.Enabled || !s.Workers.Enabled || !s.Workers.Capacity.ExecutionEnabled || s.Runtime == nil || life == nil || life.Network == nil || s.Runtime.SourceCommit() != life.SourceCommit || r.SourceCommit != life.SourceCommit || !nativeNetworkBindingEqual(*life.Network, r.Binding) || r.ExecutorID != s.Workers.Capacity.ExecutorID || r.WorkflowID != s.Workers.Capacity.WorkflowID || r.Attempt.PolicyChecksum != policy.Checksum || a.PolicyChecksum != policy.Checksum || a.PoolEpoch != p.NativeWorkerPoolBinding.ExpectedPoolEpoch || a.BirthSHA256 != r.Attempt.BirthSHA256 || a.LaunchSHA256 != r.Attempt.LaunchSHA256 || a.Physical == nil {
+	if !s.Enabled || !s.Workers.Enabled || !s.Workers.Capacity.ExecutionEnabled || s.Runtime == nil || life == nil || life.Network == nil || s.Runtime.SourceCommit() != life.SourceCommit || r.SourceCommit != life.SourceCommit || !nativeNetworkBindingEqual(*life.Network, r.Binding) || r.Attempt.PolicyChecksum != policy.Checksum || a.PolicyChecksum != policy.Checksum || a.PoolEpoch != p.NativeWorkerPoolBinding.ExpectedPoolEpoch || a.BirthSHA256 != r.Attempt.BirthSHA256 || a.LaunchSHA256 != r.Attempt.LaunchSHA256 || a.Physical == nil {
 		return ErrCapacityDisabled
+	}
+	if r.AdmittedPlanID != "" {
+		if s.Workers.Members == nil {
+			return ErrCapacityDisabled
+		}
+		return s.Workers.Members.admittedNetworkCurrentTx(ctx, tx, p, a, r, now)
+	}
+	if r.ExecutorID != s.Workers.Capacity.ExecutorID || r.WorkflowID != s.Workers.Capacity.WorkflowID {
+		return ErrCapacityMutationAuthorization
 	}
 	if r.Context.Action == "remove" && a.State == "aborting" {
 		if r.RecoveryWorkflowID != s.RecoveryWorkflowID {
@@ -207,6 +217,10 @@ func (s CapacityNativeWorkerNetworkStore) prepare(ctx context.Context, policy mo
 }
 
 func (s CapacityNativeWorkerNetworkStore) Begin(ctx context.Context, policy model.Manifest, id uuid.UUID, action string) (model.CapacityNativeWorkerNetworkGrant, error) {
+	return s.begin(ctx, policy, id, action, uuid.Nil)
+}
+
+func (s CapacityNativeWorkerNetworkStore) begin(ctx context.Context, policy model.Manifest, id uuid.UUID, action string, admittedPlan uuid.UUID) (model.CapacityNativeWorkerNetworkGrant, error) {
 	w, e := s.Workers.authenticate(ctx, policy)
 	if e != nil {
 		return model.CapacityNativeWorkerNetworkGrant{}, e
@@ -244,6 +258,22 @@ func (s CapacityNativeWorkerNetworkStore) Begin(ctx context.Context, policy mode
 		}
 		r := nativeWorkerNetworkRecord{Attempt: current, Binding: b, SourceCommit: p.NativeWorkerLifecycleBinding.SourceCommit, ExecutorID: s.Workers.Capacity.ExecutorID, WorkflowID: s.Workers.Capacity.WorkflowID, RecoveryWorkflowID: s.RecoveryWorkflowID, Revision: 1}
 		r.Context = model.CapacityNativeWorkerNetworkGrant{Schema: model.CapacityNativeWorkerNetworkPermitSchema, PermitID: uuid.NewString(), AttemptID: id.String(), BindingName: b.Writer.BindingName, Action: action, Capability: capability, State: "issued", ExpiresAt: now.Add(time.Duration(b.MaxPermitSeconds) * time.Second), SystemSourceCommit: b.Writer.SystemSourceCommit, WriterScopeSHA256: b.Writer.ScopeSHA256, Owner: p.Owner, PolicyID: policy.ID.String(), PoolUID: a.PoolUID, RegistryUID: a.Registry.UID, PoolEpoch: a.PoolEpoch, IntentGeneration: a.Generation, FencingToken: a.FencingToken, LaunchSHA256: a.LaunchSHA256, CreationProofSHA256: a.BirthSHA256, NetworkTemplateSHA256: b.TemplateSHA256, FloorNodeUID: b.Floor.NodeUID, ExpectedPreimageSHA256: preimage, Peer: model.CapacityNativeWorkerNetworkPeer{WorkerPublicKey: original.Network.WorkerPublicKey, WorkerIPv4: a.OverlayIPv4, TransportEndpointIPv4: prepared.TransportEndpointIPv4}, MTU: capacity.NativeWorkerNetworkMTU}
+		if admittedPlan != uuid.Nil {
+			if action != "remove" || s.Workers.Members == nil {
+				return ErrCapacityDisabled
+			}
+			plan, e := nativeMemberPlanLoadTx(ctx, tx, policy, admittedPlan)
+			if e != nil || plan.Identity.AdmittedParent == nil {
+				return errNativeMember
+			}
+			r.AdmittedPlanID = admittedPlan.String()
+			r.ExecutorID, r.WorkflowID = plan.Identity.ExecutorID, plan.Identity.WorkflowID
+			_, end, e := nativeMemberAdmittedParentTx(ctx, tx, policy, p, *plan.Identity.AdmittedParent, now)
+			if e != nil {
+				return e
+			}
+			r.Context.ExpiresAt = nativeMemberMin(r.Context.ExpiresAt, end)
+		}
 		if err = s.current(ctx, tx, policy, p, current, r, now); err != nil {
 			return err
 		}
@@ -259,6 +289,11 @@ func (s CapacityNativeWorkerNetworkStore) Begin(ctx context.Context, policy mode
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
+		}
+		if admittedPlan != uuid.Nil {
+			if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil || !r.Context.ExpiresAt.After(now) || !capacity.NativeWorkerNetworkPreparationValidForAction(p, current, launch, prepared, action, now) {
+				return ErrCapacityConflict
+			}
 		}
 		if err = nativeNetworkWriteTx(ctx, tx, r, true); err != nil {
 			return err

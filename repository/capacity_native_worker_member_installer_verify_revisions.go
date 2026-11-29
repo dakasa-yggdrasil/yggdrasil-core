@@ -27,10 +27,11 @@ func nativeMemberCurrentRevisionBytes(cut *nativeMemberRevisionCut) ([]byte, err
 		catalogs = append(catalogs, signed)
 	}
 	return nativeMemberRecordBytes(struct {
-		Binding  model.CapacityNativeWorkerRevisionBinding               `json:"binding"`
-		Catalogs []model.CapacityNativeWorkerSignedRevisionCatalog       `json:"catalogs"`
-		Lineage  map[string][]model.CapacityNativeWorkerMemberController `json:"lineage"`
-	}{own.Binding, catalogs, own.Lineage})
+		Binding   model.CapacityNativeWorkerRevisionBinding               `json:"binding"`
+		Catalogs  []model.CapacityNativeWorkerSignedRevisionCatalog       `json:"catalogs"`
+		Lineage   map[string][]model.CapacityNativeWorkerMemberController `json:"lineage"`
+		Workloads map[string]nativeMemberWorkloadCurrentWire              `json:"workloads,omitempty"`
+	}{own.Binding, catalogs, own.Lineage, nativeMemberWorkloadWires(own.Workloads)})
 }
 
 func nativeMemberCurrentRevisionSnapshotSHA(cut *nativeMemberRevisionCut) string {
@@ -76,14 +77,21 @@ func nativeMemberCurrentRevisionLoad(raw []byte, owner *nativeMemberCurrentAutho
 		return nil, nil
 	}
 	var payload struct {
-		Binding  model.CapacityNativeWorkerRevisionBinding               `json:"binding"`
-		Catalogs []model.CapacityNativeWorkerSignedRevisionCatalog       `json:"catalogs"`
-		Lineage  map[string][]model.CapacityNativeWorkerMemberController `json:"lineage"`
+		Binding   model.CapacityNativeWorkerRevisionBinding               `json:"binding"`
+		Catalogs  []model.CapacityNativeWorkerSignedRevisionCatalog       `json:"catalogs"`
+		Lineage   map[string][]model.CapacityNativeWorkerMemberController `json:"lineage"`
+		Workloads map[string]nativeMemberWorkloadCurrentWire              `json:"workloads,omitempty"`
 	}
 	if len(raw) == 0 || nativeMemberDecode(raw, &payload) != nil || !reflect.DeepEqual(payload.Binding, *owner.revisionBinding) || len(payload.Catalogs) != len(payload.Binding.StableContracts) || payload.Lineage == nil {
 		return nil, errNativeMember
 	}
 	cut := &nativeMemberRevisionCut{Binding: payload.Binding, Catalogs: make([]*NativeWorkerMemberVerifiedRevisionCatalog, 0, len(payload.Catalogs)), Lineage: payload.Lineage}
+	if payload.Workloads != nil {
+		cut.Workloads = make(map[string]nativeMemberWorkloadCurrent, len(payload.Workloads))
+		for id, current := range payload.Workloads {
+			cut.Workloads[id] = nativeMemberWorkloadCurrent(current)
+		}
+	}
 	for _, signed := range payload.Catalogs {
 		original, e := signed.MarshalPrivateJSON()
 		if e != nil {

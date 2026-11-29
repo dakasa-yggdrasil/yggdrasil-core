@@ -1058,6 +1058,10 @@ func (s *Server) requireAuthenticatedConsoleAPIs(next http.Handler) http.Handler
 			s.serveNativeWorkerNetworkRequest(w, r, s.capacityMutationCredential(r))
 			return
 		}
+		if nativeWorkerAdmittedRetirementPath(r.URL.Path) {
+			s.serveNativeWorkerAdmittedRetirementRequest(w, r, s.capacityMutationCredential(r))
+			return
+		}
 		if nativeWorkerAbortPath(r.URL.Path) {
 			s.serveNativeWorkerAbortRequest(w, r, s.capacityMutationCredential(r))
 			return

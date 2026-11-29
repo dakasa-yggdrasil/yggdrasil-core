@@ -197,6 +197,9 @@ func (s *CapacityNativeWorkerMemberStore) CancelUnexposed(ctx context.Context, i
 		if r.State != "preparing" && r.State != "issued" || r.SettlementTokenSHA256 != "" || r.Original != nil {
 			return errNativeMember
 		}
+		if r.Context.Mode == "admitted" && r.DispatchStartedAt != nil {
+			return ErrCapacityNativeReturnPending
+		}
 		if e := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil || r.Context.NotAfter.After(now) {
 			return errNativeMember
 		}
@@ -214,7 +217,7 @@ func (s *CapacityNativeWorkerMemberStore) CancelUnexposed(ctx context.Context, i
 			return e
 		}
 		cancelPlan := plan.Identity.Kind == "placement" || plan.Identity.Kind == "read_preflight"
-		if plan.Identity.Kind == "retirement" && r.Context.Action == "cordon" {
+		if plan.Identity.Kind == "retirement" && plan.Identity.Mode == "never_admitted" && r.Context.Action == "cordon" {
 			var remaining bool
 			if e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM public.capacity_native_worker_member_permits WHERE plan_id=$1 AND state NOT IN('preparing','no_effect'))`, planID).Scan(&remaining); e != nil {
 				return e

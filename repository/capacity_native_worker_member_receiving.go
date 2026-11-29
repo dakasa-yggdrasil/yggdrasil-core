@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
@@ -61,6 +62,17 @@ func (s *CapacityNativeWorkerMemberStore) ReceivingOriginalsJoined(ctx context.C
 			return ErrCapacityNativeReturnPending
 		}
 	}
+	st.retirementMu.Lock()
+	loans := make([]nativeMemberRetirementLoan, 0, len(st.retirementLoans))
+	for _, loan := range st.retirementLoans {
+		loans = append(loans, loan)
+	}
+	st.retirementMu.Unlock()
+	for _, loan := range loans {
+		if loan.join(ctx) != nil {
+			return ErrCapacityNativeReturnPending
+		}
+	}
 	now := time.Now().UTC()
 	if e = st.memberOriginalJoins(ctx, now); e != nil {
 		return ErrCapacityNativeReturnPending
@@ -87,7 +99,7 @@ func nativeMemberRowsEnd(rows *sql.Rows, count int) error {
 	return rows.Close()
 }
 func (st *nativeMemberStoreState) memberOriginalJoins(ctx context.Context, now time.Time) error {
-	rows, e := st.workers.Capacity.DB.QueryContext(ctx, `SELECT id,CASE WHEN octet_length(record::text)<=8388608 THEN record END FROM public.capacity_native_worker_member_permits WHERE policy_id=$1 AND namespace=$2 AND (record ? 'dispatch_started_at' OR COALESCE(record->>'settlement_token_sha256','')<>'') AND NOT(state='no_effect' AND COALESCE(record->>'settlement_token_sha256','')='') ORDER BY id LIMIT 100001`, st.policy.ID, st.policy.Metadata.Namespace)
+	rows, e := st.workers.Capacity.DB.QueryContext(ctx, `SELECT m.id,CASE WHEN octet_length(m.record::text)<=8388608 THEN m.record END,CASE WHEN octet_length(a.attempt::text)<=8388608 THEN a.attempt END FROM public.capacity_native_worker_member_permits m JOIN public.capacity_native_worker_attempts a ON a.id=m.attempt_id WHERE m.policy_id=$1 AND m.namespace=$2 AND (m.record ? 'dispatch_started_at' OR COALESCE(m.record->>'settlement_token_sha256','')<>'') AND NOT(m.state='no_effect' AND COALESCE(m.record->>'settlement_token_sha256','')='') ORDER BY m.id LIMIT 100001`, st.policy.ID, st.policy.Metadata.Namespace)
 	if e != nil {
 		return e
 	}
@@ -99,10 +111,17 @@ func (st *nativeMemberStoreState) memberOriginalJoins(ctx context.Context, now t
 			return errNativeMember
 		}
 		var id uuid.UUID
-		var raw []byte
+		var raw, attemptRaw []byte
 		var r nativeMemberRecord
-		if rows.Scan(&id, &raw) != nil || nativeMemberDecode(raw, &r) != nil || r.Context.PermitID != id.String() || r.Context.PolicyID != st.policy.ID.String() || r.Context.Actor.BindingName == "" {
+		if rows.Scan(&id, &raw, &attemptRaw) != nil || nativeMemberDecode(raw, &r) != nil || r.Context.PermitID != id.String() || r.Context.PolicyID != st.policy.ID.String() || r.Context.Actor.BindingName == "" {
 			return errNativeMember
+		}
+		if r.ProviderContext != nil {
+			var a model.CapacityNativeWorkerAttempt
+			if json.Unmarshal(attemptRaw, &a) != nil || a.ID.String() != r.Context.AttemptID || !st.admittedOriginalComplete(a, r) {
+				return errNativeMember
+			}
+			continue
 		}
 		original, e := st.original(r)
 		if e != nil || original.Schema != model.CapacityNativeWorkerMemberReceiveSchema || original.PermitID != id.String() || original.BindingName != r.Context.Actor.BindingName || !nativeMemberOriginalCompleted(r, original, now) {
@@ -151,7 +170,7 @@ func (st *nativeMemberStoreState) readOriginalJoins(ctx context.Context, now tim
 	return nativeMemberRowsEnd(rows, count)
 }
 func (st *nativeMemberStoreState) providerOriginalJoins(ctx context.Context) error {
-	rows, e := st.workers.Capacity.DB.QueryContext(ctx, `SELECT p.record->>'provider_permit_id',CASE WHEN octet_length(a.record::text)<=8388608 THEN a.record END FROM public.capacity_native_worker_member_plans p LEFT JOIN public.capacity_native_worker_abort_permits a ON a.id::text=p.record->>'provider_permit_id' AND a.attempt_id=p.attempt_id AND a.policy_id=p.policy_id AND a.namespace=p.namespace WHERE p.policy_id=$1 AND p.namespace=$2 AND p.record ? 'provider_dispatch_started_at' ORDER BY p.id LIMIT 100001`, st.policy.ID, st.policy.Metadata.Namespace)
+	rows, e := st.workers.Capacity.DB.QueryContext(ctx, `SELECT p.record->>'provider_permit_id',CASE WHEN octet_length(a.record::text)<=8388608 THEN a.record END FROM public.capacity_native_worker_member_plans p LEFT JOIN public.capacity_native_worker_abort_permits a ON a.id::text=p.record->>'provider_permit_id' AND a.attempt_id=p.attempt_id AND a.policy_id=p.policy_id AND a.namespace=p.namespace WHERE p.policy_id=$1 AND p.namespace=$2 AND p.mode='never_admitted' AND p.record ? 'provider_dispatch_started_at' ORDER BY p.id LIMIT 100001`, st.policy.ID, st.policy.Metadata.Namespace)
 	if e != nil {
 		return e
 	}

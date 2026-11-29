@@ -23,10 +23,12 @@ import (
 // matches the retained pool's real fixture namespace; no guard is rewritten to
 // fit a different namespace. This does not qualify a Node, VM, path or warmup.
 type nativeReadinessComposedOptions struct {
-	NoOpen          bool
-	QuoteTTL        time.Duration
-	ConfigurePolicy func(*testing.T, *model.CapacityPolicySpec)
-	BeforeRedeem    func(*testing.T, marketRepositoryFixture, *CapacityNativeWorkerStore, model.CapacityNativeWorkerAttempt)
+	NoOpen           bool
+	QuoteTTL         time.Duration
+	ConfigurePolicy  func(*testing.T, *model.CapacityPolicySpec)
+	BeforeRedeem     func(*testing.T, marketRepositoryFixture, *CapacityNativeWorkerStore, model.CapacityNativeWorkerAttempt)
+	ConfigureFixture func(*testing.T, *marketRepositoryFixture)
+	BeforeReserve    func(*testing.T, marketRepositoryFixture, *CapacityNativeWorkerStore)
 }
 
 func nativeReadinessComposedFixture(t *testing.T, options ...nativeReadinessComposedOptions) (marketRepositoryFixture, model.CapacityNativeWorkerAttempt, *NativeWorkerReadinessProducer, nativeReadinessRun) {
@@ -95,6 +97,9 @@ func nativeReadinessComposedFixture(t *testing.T, options ...nativeReadinessComp
 	if option.ConfigurePolicy != nil {
 		option.ConfigurePolicy(t, &f.p)
 	}
+	if option.ConfigureFixture != nil {
+		option.ConfigureFixture(t, &f)
+	}
 	if err := capacity.ValidatePolicy(f.p); err != nil {
 		t.Fatal("composed fixture must satisfy the real complete policy validator", err)
 	}
@@ -110,6 +115,9 @@ func nativeReadinessComposedFixture(t *testing.T, options ...nativeReadinessComp
 		t.Fatal(err)
 	}
 	workers := CapacityNativeWorkerStore{Capacity: f.store, Runtime: &phaseAuthorityTestRuntime{nativeAttemptRuntime: &nativeAttemptRuntime{db: db, pool: f.pool}, header: phaseAuthorityTestHeader(f.p)}, Enabled: true}
+	if option.BeforeReserve != nil {
+		option.BeforeReserve(t, f, &workers)
+	}
 	auth := model.CapacityNativeWorkerAuthority{Generation: claimed.Generation, FencingToken: claimed.FencingToken}
 	a, err := workers.Reserve(t.Context(), f.policy, auth)
 	if err != nil {

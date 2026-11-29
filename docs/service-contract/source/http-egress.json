@@ -577,8 +577,8 @@
       "callee": "http.NewRequestWithContext",
       "expression_complete": true,
       "file": "repository/capacity_native_worker_member_installer_verify_http.go",
-      "function": "custody",
-      "line": 168
+      "function": "custodyContextSHA",
+      "line": 180
     },
     {
       "argument_expression": "req",
@@ -587,8 +587,8 @@
       "callee": "client.Do",
       "expression_complete": true,
       "file": "repository/capacity_native_worker_member_installer_verify_http.go",
-      "function": "custody",
-      "line": 179
+      "function": "custodyContextSHA",
+      "line": 191
     },
     {
       "argument_expression": "call, method, target, nil",

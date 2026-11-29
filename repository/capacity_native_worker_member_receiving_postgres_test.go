@@ -250,11 +250,25 @@ type nativeMemberReceivingPG struct {
 	key   []byte
 }
 
-func nativeMemberReceivingPGFixture(t *testing.T) nativeMemberReceivingPG {
+type nativeMemberReceivingPGOptions struct {
+	configure        func(*testing.T, *model.CapacityPolicySpec)
+	beforeRedeem     func(*testing.T, marketRepositoryFixture, *CapacityNativeWorkerStore, model.CapacityNativeWorkerAttempt)
+	configureFixture func(*testing.T, *marketRepositoryFixture)
+	beforeReserve    func(*testing.T, marketRepositoryFixture, *CapacityNativeWorkerStore)
+}
+
+func nativeMemberReceivingPGFixture(t *testing.T, options ...nativeMemberReceivingPGOptions) nativeMemberReceivingPG {
 	t.Helper()
+	if len(options) > 1 {
+		t.Fatal("one closed member fixture option required")
+	}
+	var option nativeMemberReceivingPGOptions
+	if len(options) == 1 {
+		option = options[0]
+	}
 	var store *CapacityNativeWorkerMemberStore
 	key := bytes.Repeat([]byte{47}, 32)
-	f, a, _, _ := nativeReadinessComposedFixture(t, nativeReadinessComposedOptions{NoOpen: true,
+	f, a, _, _ := nativeReadinessComposedFixture(t, nativeReadinessComposedOptions{NoOpen: true, ConfigureFixture: option.configureFixture, BeforeReserve: option.beforeReserve,
 		ConfigurePolicy: func(t *testing.T, p *model.CapacityPolicySpec) {
 			life := p.NativeWorkerLifecycleBinding
 			binding := func(name, pin string) model.CapacityNativeWorkerProbeResourceBinding {
@@ -267,8 +281,14 @@ func nativeMemberReceivingPGFixture(t *testing.T) nativeMemberReceivingPG {
 			writer.PrincipalID = "ci-tail-writer"
 			life.PreAdmissionAbort = &model.CapacityNativeWorkerAbortBinding{Mode: model.CapacityNativeWorkerAbortSchema, Workflow: p.Workflow, MaxPermitSeconds: 30}
 			life.Members = &model.CapacityNativeWorkerMemberBinding{Mode: capacity.NativeWorkerMemberMode, Name: "ci-tail-members", Writer: writer, Reader: binding("ci-tail-reader", "b"), AllocatorFenceReader: binding("ci-tail-fence", "c"), BootstrapPolicySHA256: strings.Repeat("d", 64), MaxPermitSeconds: 30, MaxReadAgeSeconds: 30}
+			if option.configure != nil {
+				option.configure(t, p)
+			}
 		},
 		BeforeRedeem: func(t *testing.T, f marketRepositoryFixture, workers *CapacityNativeWorkerStore, a model.CapacityNativeWorkerAttempt) {
+			if option.beforeRedeem != nil {
+				option.beforeRedeem(t, f, workers, a)
+			}
 			now := time.Now().UTC()
 			authority := capacity.NativeWorkerMemberAuthority{SystemSourceCommit: strings.Repeat("9", 40), FenceObjects: []model.CapacityNativeWorkerFenceObject{{APIVersion: "scheduling.k8s.io/v1", Kind: "PriorityClass", Name: "dakasa-native-placement-workloads", UID: uuid.NewString(), ResourceVersion: "ci-synthetic-1", PublicContentSHA256: strings.Repeat("e", 64)}}, LegacyControllers: []model.CapacityNativeWorkerLegacyController{}}
 			for _, operation := range []string{"bind", "node_assignment", "pod_delete", "eviction"} {

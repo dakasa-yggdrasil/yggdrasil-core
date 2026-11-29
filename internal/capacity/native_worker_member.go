@@ -130,6 +130,11 @@ func NativeWorkerMemberContextValid(p model.CapacityPolicySpec, a model.Capacity
 			return ErrNativeWorkerMember
 		}
 	}
+	if proof := c.WorkloadDownProof; proof != nil {
+		if c.Mode != "admitted" || c.Action != "evict_pod" || c.WorkloadRevision == nil || c.Pod == nil || proof.Schema != model.CapacityNativeWorkerWorkloadDownProofSchema || proof.Namespace != c.Pod.Namespace || !nativeWorkloadRosterText(proof.ContractID) || !marketDNSLabel.MatchString(proof.DeploymentName) || !strings.HasPrefix(proof.DeploymentName, "nw-") || !nativeMemberUUID(proof.DeploymentUID) || !nativeWorkloadRosterText(proof.ResourceVersion) || proof.Generation < 1 || proof.ObservedGeneration < proof.Generation || proof.DesiredReplicas != 0 || !nativeWorkloadRosterHash(proof.ActiveRevisionSHA256) || !nativeWorkloadRosterHash(proof.RosterSHA256) || proof.ObservedAt.IsZero() || proof.ObservedAt.Location() != time.UTC || !c.NotAfter.After(proof.ObservedAt) || c.NotAfter.After(proof.ObservedAt.Add(30*time.Second)) {
+			return ErrNativeWorkerMember
+		}
+	}
 	if podAction != (c.Pod != nil) {
 		return ErrNativeWorkerMember
 	}
@@ -304,7 +309,8 @@ func nativeWorkerMemberObservationValid(p model.CapacityPolicySpec, a model.Capa
 			admitted = true
 		}
 	}
-	if c.Mode == "admitted" && !admitted || c.Mode == "never_admitted" && admitted {
+	removedAdmittedRegistry := after && c.Action == "retire_registry" && phase.CandidateAbsenceProven && len(phase.Candidates) == 0 && len(o.Pods) == 0 && ValidDigest(c.PhysicalAbsenceEvidenceSHA256) && ValidDigest(c.NodeAbsenceEvidenceSHA256)
+	if c.Mode == "admitted" && !admitted && !removedAdmittedRegistry || c.Mode == "never_admitted" && admitted {
 		return ErrNativeWorkerMember
 	}
 	if phase.CandidateAbsenceProven {
