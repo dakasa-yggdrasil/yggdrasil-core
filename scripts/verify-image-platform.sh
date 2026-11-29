@@ -10,7 +10,7 @@ case "$platform" in
     *) echo "Unsupported target platform: $platform" >&2; exit 1 ;;
 esac
 
-for path in app/yggdrasil-core app/goose app/yggdrasil-bootstrap app/yggdrasil-bootstrap-admin usr/local/bin/kubectl; do
+for path in app/yggdrasil-core app/yggdrasil app/goose app/yggdrasil-bootstrap app/yggdrasil-bootstrap-admin usr/local/bin/kubectl; do
     binary="$root/$path"
     magic=$(od -An -tx1 -N4 "$binary" | tr -d ' \n')
     actual_machine=$(od -An -tu2 -j18 -N2 "$binary" | tr -d ' \n')
