@@ -1,8 +1,44 @@
 # Documentation freshness
 
-verified_at_commit: 0e96bf3aeb6093c044adc1fcc728cd7fc928fb50
-verified_diff_sha256: b34b85ca4fdc731fa007ce712ae75ee070ecbf316850412cd41b6f8cf621f6de
+verified_at_commit: 1b04b6318782f897cb0efcf342716cd79de14e5a
+verified_diff_sha256: 68d6635def266a739873cde8953016fc084bf1ea0a8d807d4e017e426ac6f3c2
 reconciler_schema: 1
+
+Current CI3 causal review preserves its actual130 unit executions (125pass,
+5fail) and each PostgreSQL16/17 selection (34run,26pass,8fail). The network and
+actual mTLS callback controls passed and lint succeeded. Remaining failures
+separate signed-catalog fixture encoding, BEGIN catalog JSON identity and the
+first admitted-cordon fixture observation. Existing failed returns stay failed.
+
+The catalog wrapper now uses native typed JSON, preserving the embedded Secret
+reference exactly as signed. Its exact emitted wire has an assembly prerequisite;
+the positive still requires full real custody mTLS/signature14/semantics. The
+expired adversary is natively encoded after re-signing. The private DTO encoder
+and production validation are unchanged. Admitted candidate fixture labels come
+from its same retained Attempt; four missing-label adversaries require no member
+send. The Store comparator validates original RawMessage values and reuses the
+lossless UseNumber archive canonicalizer. JSONB key order/whitespace no longer
+become a base64 byte comparison, while precision, array order, type, duplicates,
+trailing data and conservative numeric lexemes remain protected.
+
+All three scoped Source peers closed. The actual textual census keeps1101
+production paths and1100 unchanged facts; only the existing Store file hash
+changes. Interface counts, all29 service evidence pins and the138-row ADR index
+remain aligned;0154/0155 stay Proposed. Select-only coverage becomes131 unit,
+34 PostgreSQL roots per16/17 and2 ownership (167distinct/201matrix intended).
+No test, compiler/build, analyzer, SQL, product or provider ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+CLI generated the real schema-one five-target plan and ai all outputs for Source
+1b04b6318782f897cb0efcf342716cd79de14e5a, with ten actual input hashes and dirty=true.
+The service contract was updated with Source; the ADR index is already fresh.
+Source/head source-diff digests must match. Old CI3 work continues on its pinned
+1011 checkout, without concurrency cancellation or mutable Core ref resolution;
+all its originals remain independently receivable after the normal CI4 push.
+CI4 must execute every unchanged gate; neither this review nor fixtures claim
+runtime/SDK/provider qualification, adoption or paid Native capacity.
+
+## CI2 causal review (historical)
 
 Current CI2 causal review preserves the actual failed controls and original
 returns. The dedicated unit selection executed130 roots with124 pass and6 fail;
