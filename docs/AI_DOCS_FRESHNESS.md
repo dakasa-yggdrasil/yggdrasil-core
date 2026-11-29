@@ -1,10 +1,47 @@
 # Documentation freshness
 
-verified_at_commit: fd848270347d0f6d154c28dc973eb0f78032346f
-verified_diff_sha256: cbd70862e8b8d8a3c658c85b8f7c1859359f9e36b4aea6a70b31f7ac3d3e5787
+verified_at_commit: 12700f03e2cb4cdae80e7892fed94af3f1ddf99f
+verified_diff_sha256: 36f3cb92ec544c7fc45bb1c6ac5c8a0a7644c30d2202b6639c7a5c0b0ed9e732
 reconciler_schema: 1
 
-Current review: admitted worker retirement has an owned shrink parent, separate
+Current CI1 successor review: original PR212 head bf1b503b completed all56
+checks with15 success,40 failure and1 expected publisher skip. All51 published
+artifacts were received with API SHA/size verified before opening. The failures
+retain two compiler causes (unused time and an invalid fixture Close call) and
+an actual unit control exposing reuse of the allocation guard after own cordon.
+No failure was reclassified as a timeout, flake or successful missing test.
+
+The claimed retirement now preserves complete current pool facts and uses only
+its same immutable parent/dispatch/Attempt and independently observed cordon.
+A new optional absent_registrations field retains the complete real Lease
+entries after Node deletion. It supplies no useful capacity: ordinary
+planning/Claim remains held. Registry cleanup needs the exact same entry and
+observed delete child, closed billing and original provider custody. Both
+queries compare JSON text to the actual UUID column explicitly as text. The
+original raw RPC framing checks the new literal key before map normalization;
+legacy keys/values keep their previous behavior and omission preserves bytes.
+
+All changed code matches independently closed causal Source snapshots. New CI
+controls preserve the positive chain through Node-absent/registry-present and
+refuse premature absence, substituted admission and wrong proof identities.
+The actual text generator records1101 production sources,340 HTTP routes,
+74 event emissions and61 HTTP-egress records; all29 service evidence pins match.
+Select-only census is130 unit,34 PostgreSQL roots per16/17,2 ownership:
+166 distinct and200 intended matrix executions. These are authored selections;
+no successor test/build/compiler/analyzer/SQL/product ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+CLI (dakasa dev (none)) generated the actual five-target schema-one plan and
+ai all context/summary. Ten actual input hashes and dirty=true provenance are
+preserved for Source 12700f03e2cb4cdae80e7892fed94af3f1ddf99f. The Source and metadata
+plans must retain the same source-diff digest. SVC was reviewed with Source;
+ADR index remains138 rows with0154/0155 Proposed and no row change in this
+successor. Existing reviews and CI1 originals remain immutable. No permission
+or clock was renewed, and no runtime adoption or paid Native effect is claimed.
+
+## Initial Core124/125 review (historical)
+
+Previous review: admitted worker retirement has an owned shrink parent, separate
 from pre-admission Abort. Workerless zero-idle cleanup has its own durable
 request, current signed workload observation and one Eviction permit, without
 an Attempt, Creator, Node or provider alias. Both paths keep final database
