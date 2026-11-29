@@ -1,8 +1,42 @@
 # Documentation freshness
 
-verified_at_commit: 12700f03e2cb4cdae80e7892fed94af3f1ddf99f
-verified_diff_sha256: 36f3cb92ec544c7fc45bb1c6ac5c8a0a7644c30d2202b6639c7a5c0b0ed9e732
+verified_at_commit: 0e96bf3aeb6093c044adc1fcc728cd7fc928fb50
+verified_diff_sha256: b34b85ca4fdc731fa007ce712ae75ee070ecbf316850412cd41b6f8cf621f6de
 reconciler_schema: 1
+
+Current CI2 causal review preserves the actual failed controls and original
+returns. The dedicated unit selection executed130 roots with124 pass and6 fail;
+PostgreSQL16/17 each executed34 with26 pass and8 fail, with no skipped roots.
+The remaining long CI2 jobs are being received independently; no all-CI2 pass
+or final operational qualification is claimed by this Source successor.
+
+The Kubernetes Deployment fixture now uses its real API JSON encoding, retaining
+top-level TypeMeta. Production still checks every original, signature14, PKI,
+clock and complete selected-workload/namespace roster. Product and PG fixture
+retirement ordering now read immutable attempt.created_at from JSON, matching
+schema113 rather than referencing a nonexistent SQL column. Callback errors
+propagate across query parsing and any grant returned with a redemption error
+is closed before refusal. Existing mTLS controls cover the retained response
+identities and copied grant closure. The network fixture now matches both
+retirement modes; two boolean expressions remain equivalent. Three safe fixture
+stage labels distinguish Begin, Observe and Issue without changing acceptance.
+
+All nine causal files match their closed independent Source peers. The static
+census keeps1101 production paths with1097 unchanged facts; only four production
+file hashes change. Interface counts and the existing130 unit/34 PG/2 ownership
+selection are unchanged. All29 service-contract evidence hashes match actual
+files. The ADR index stays138 rows with0154/0155 Proposed and no changed Decision.
+No tests, build/compiler/analyzer, SQL, product or provider ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+CLI (dakasa dev (none)) generated the real schema-one plan and ai all outputs
+for Source 0e96bf3aeb6093c044adc1fcc728cd7fc928fb50. Its ten actual input hashes and
+dirty=true provenance are retained. The guarded service contract was updated
+with Source; the ADR index is already fresh. Source/head plans must retain the
+same source-diff digest. CI3 must execute the unchanged complete gates; this
+review grants no capacity and claims no SDK/runtime adoption or paid effect.
+
+## CI1 successor review (historical)
 
 Current CI1 successor review: original PR212 head bf1b503b completed all56
 checks with15 success,40 failure and1 expected publisher skip. All51 published
