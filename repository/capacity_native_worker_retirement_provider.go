@@ -111,7 +111,9 @@ func (s *CapacityNativeWorkerMemberStore) issueAdmittedProvider(ctx context.Cont
 		}
 		end = nativeMemberMin(end, evidenceEnd, parentEnd, nativeMemberCurrentFactsEnd(p, actual, q), now.Add(30*time.Second))
 		if deadline, ok := ctx.Deadline(); ok {
-			end = nativeMemberMin(end, deadline)
+			// Keep the original instant/cap in the canonical private wire form.
+			// Context deadlines may retain Local or a caller's fixed zone.
+			end = nativeMemberMin(end, deadline.UTC())
 		}
 		if now, e = st.currentCutTx(ctx, tx, p, actual, q.cut, end); e != nil || st.validateCurrentLiveFacts(ctx, p, actual, q.context, q.facts, q.cut, now) != nil || q.facts.Observation.Pods == nil || len(q.facts.Observation.Pods) != 0 || q.context.Node == nil || !nativeMemberAdmittedTargetWorkloadsEmpty(q.cut, q.context.Node.Name) || len(q.facts.Observation.Inventory.Phase.Candidates) != 1 || !q.facts.Observation.Inventory.Phase.Candidates[0].Unschedulable {
 			return errNativeMember

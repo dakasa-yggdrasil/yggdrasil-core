@@ -562,7 +562,10 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 		t.Run(fmt.Sprint("terminal-", terminal), func(t *testing.T) {
 			f := nativeAdmittedPGFixture(t)
 			f.runtime.terminal.Store(terminal)
-			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			// This real deadline is the binding cap, with a non-UTC Location.
+			// Normalizing the grant must preserve its instant and never renew it.
+			deadline := time.Now().Add(20 * time.Second).In(time.FixedZone("ci-retirement-deadline", 3*60*60))
+			ctx, cancel := context.WithDeadline(t.Context(), deadline)
 			defer cancel()
 			completed, e := f.base.store.RetireAdmitted(ctx, f.owner, f.runtime.assessment)
 			if e != nil {
@@ -573,6 +576,10 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 			}
 			if completed.Phase != "promoted" || completed.Assessment.Snapshot.Units != 0 || completed.LeaseExpiresAt != nil || f.runtime.providerCalls.Load() != 1 || f.runtime.memberCalls.Load() != 4 || f.runtime.network.calls.Load() != 2 {
 				t.Fatal("chain omitted or repeated an effect")
+			}
+			var wrapperEnd, providerEnd string
+			if e = f.base.f.db.QueryRowContext(ctx, `SELECT context->>'not_after',record#>>'{provider_context,not_after}' FROM public.capacity_native_worker_member_permits WHERE attempt_id=$1 AND action='provider_destroy'`, f.base.a.ID).Scan(&wrapperEnd, &providerEnd); e != nil || wrapperEnd != deadline.UTC().Format(time.RFC3339Nano) || providerEnd != wrapperEnd {
+				t.Fatal("provider grant changed the original deadline instant or failed canonical UTC custody", e)
 			}
 			a, e := f.base.store.state.workers.Read(ctx, f.base.f.policy, f.base.a.ID)
 			if e != nil || a.State != "absent" {
@@ -732,7 +739,7 @@ func TestNativeMemberAdmittedRetirementPostgresProviderWaitUsesFinalDatabaseCloc
 		t.Fatal(err)
 	}
 	var end time.Time
-	if err = f.base.f.db.QueryRowContext(ctx, `SELECT expires_at FROM public.capacity_native_worker_member_permits WHERE attempt_id=$1 AND action='provider_destroy' AND state='issued'`, f.base.a.ID).Scan(&end); err != nil {
+	if err = f.base.f.db.QueryRowContext(ctx, `SELECT (context->>'not_after')::timestamptz FROM public.capacity_native_worker_member_permits WHERE attempt_id=$1 AND action='provider_destroy' AND state='issued'`, f.base.a.ID).Scan(&end); err != nil {
 		t.Fatal(err)
 	}
 	release()
