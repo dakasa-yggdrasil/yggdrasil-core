@@ -60,11 +60,11 @@ func (b *nativeWorkloadStorePG) issue(t *testing.T) model.CapacityNativeWorkerWo
 	t.Helper()
 	c, err := b.store.Begin(t.Context(), b.f.contract.ID)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("workload issue stage: begin", err)
 	}
 	cut, err := b.store.Observe(t.Context(), c)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("workload issue stage: observe", err)
 	}
 	defer cut.Close()
 	q, err := b.f.authority.cutSnapshot(cut)
@@ -73,7 +73,7 @@ func (b *nativeWorkloadStorePG) issue(t *testing.T) model.CapacityNativeWorkerWo
 	}
 	out, err := b.store.Issue(t.Context(), c, cut, q.Candidates[0])
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("workload issue stage: issue", err)
 	}
 	return out
 }

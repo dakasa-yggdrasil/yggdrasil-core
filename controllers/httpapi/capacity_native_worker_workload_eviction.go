@@ -72,8 +72,8 @@ func (s *nativeMemberListenerState) handleWorkload(w http.ResponseWriter, r *htt
 	var original model.CapacityNativeWorkerWorkloadEvictionReceive
 	var output []byte
 	if get {
-		q, err := url.ParseQuery(r.URL.RawQuery)
-		if err != nil || len(q) != 2 || len(q["binding_name"]) != 1 || q.Get("binding_name") != cfg.BindingName || q.Encode() != r.URL.RawQuery {
+		q, parseErr := url.ParseQuery(r.URL.RawQuery)
+		if parseErr != nil || len(q) != 2 || len(q["binding_name"]) != 1 || q.Get("binding_name") != cfg.BindingName || q.Encode() != r.URL.RawQuery {
 			s.refuse(w, http.StatusBadRequest)
 			return
 		}
@@ -133,9 +133,14 @@ func (s *nativeMemberListenerState) handleWorkload(w http.ResponseWriter, r *htt
 			return
 		}
 		permit, e := cfg.Backend.Redeem(r.Context(), in)
+		if e != nil {
+			permit.Close()
+			s.refuse(w, http.StatusServiceUnavailable)
+			return
+		}
 		defer permit.Close()
 		c, eContext := permit.PublicContext()
-		if e != nil || eContext != nil || !s.workloadContext(c, in) {
+		if eContext != nil || !s.workloadContext(c, in) {
 			s.refuse(w, http.StatusServiceUnavailable)
 			return
 		}

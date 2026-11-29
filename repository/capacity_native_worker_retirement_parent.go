@@ -125,7 +125,7 @@ func (st *nativeMemberStoreState) beginAdmittedRetirement(ctx context.Context, o
 			return ErrCapacityConflict
 		}
 		var attemptID uuid.UUID
-		if e = tx.QueryRowContext(ctx, `SELECT id FROM public.capacity_native_worker_attempts a WHERE policy_id=$1 AND namespace=$2 AND state='admitted' AND attempt->>'profile'=$3 AND attempt->>'pool_uid'=$4 AND attempt->'pool_epoch'=to_jsonb($5::bigint) AND attempt->>'node_uid'=ANY($6::text[]) AND NOT EXISTS(SELECT 1 FROM public.capacity_native_worker_member_plans m WHERE m.attempt_id=a.id AND m.kind='retirement' AND m.state NOT IN('settled','cancelled')) ORDER BY created_at,id LIMIT 1`, st.policy.ID, st.policy.Metadata.Namespace, intent.Decision.Profile, p.NativeWorkerPoolBinding.PoolUID, p.NativeWorkerPoolBinding.ExpectedPoolEpoch, pq.Array(useful)).Scan(&attemptID); e != nil {
+		if e = tx.QueryRowContext(ctx, `SELECT id FROM public.capacity_native_worker_attempts a WHERE policy_id=$1 AND namespace=$2 AND state='admitted' AND attempt->>'profile'=$3 AND attempt->>'pool_uid'=$4 AND attempt->'pool_epoch'=to_jsonb($5::bigint) AND attempt->>'node_uid'=ANY($6::text[]) AND NOT EXISTS(SELECT 1 FROM public.capacity_native_worker_member_plans m WHERE m.attempt_id=a.id AND m.kind='retirement' AND m.state NOT IN('settled','cancelled')) ORDER BY (a.attempt->>'created_at')::timestamptz,a.id LIMIT 1`, st.policy.ID, st.policy.Metadata.Namespace, intent.Decision.Profile, p.NativeWorkerPoolBinding.PoolUID, p.NativeWorkerPoolBinding.ExpectedPoolEpoch, pq.Array(useful)).Scan(&attemptID); e != nil {
 			return e
 		}
 		a, _, e := nativeAttemptLoadTx(ctx, tx, st.policy, attemptID)

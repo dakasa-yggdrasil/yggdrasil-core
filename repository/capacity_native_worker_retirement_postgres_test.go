@@ -297,7 +297,7 @@ func (r *nativeAdmittedPGRuntime) assessment(ctx context.Context) (model.Capacit
 	now := time.Now().UTC()
 	var raw []byte
 	var a model.CapacityNativeWorkerAttempt
-	if e := r.f.db.QueryRowContext(ctx, `SELECT attempt FROM public.capacity_native_worker_attempts WHERE policy_id=$1 ORDER BY created_at LIMIT 1`, r.f.policy.ID).Scan(&raw); e != nil {
+	if e := r.f.db.QueryRowContext(ctx, `SELECT attempt FROM public.capacity_native_worker_attempts WHERE policy_id=$1 ORDER BY (attempt->>'created_at')::timestamptz,id LIMIT 1`, r.f.policy.ID).Scan(&raw); e != nil {
 		return model.CapacityAssessment{}, e
 	}
 	if e := json.Unmarshal(raw, &a); e != nil {

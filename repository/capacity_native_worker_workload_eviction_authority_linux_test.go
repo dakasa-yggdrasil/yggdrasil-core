@@ -219,7 +219,11 @@ func nativeWorkloadAuthorityRawFixture(t *testing.T, policy model.Manifest, read
 		}
 		realm := map[string]any{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": f.context.RealmNamespace, "uid": f.context.RealmUID, "resourceVersion": "ci-realm-rv"}}
 		httpOriginal("workload/realm-"+phase, "/api/v1/namespaces/"+f.context.RealmNamespace, nativeMemberOwnerFiveJSON(t, realm), n+1)
-		httpOriginal("workload/deployment-"+phase, "/apis/apps/v1/namespaces/"+dp.Namespace+"/deployments/"+dp.Name, nativeMemberOwnerFiveJSON(t, dp), n+2)
+		deploymentRaw, err := json.Marshal(dp)
+		if err != nil {
+			t.Fatal("synthetic Kubernetes Deployment encoding", err)
+		}
+		httpOriginal("workload/deployment-"+phase, "/apis/apps/v1/namespaces/"+dp.Namespace+"/deployments/"+dp.Name, deploymentRaw, n+2)
 		unrelated := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "unrelated-current-uid", Namespace: pod.Namespace, ResourceVersion: "ci-unrelated-rv"}}
 		// SAME unrelated UID in both phases, without any target selector/owner.
 		unrelated.UID = types.UID("10000000-0000-4000-8000-000000000099")

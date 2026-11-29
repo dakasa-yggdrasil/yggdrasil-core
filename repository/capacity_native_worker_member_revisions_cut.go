@@ -59,7 +59,7 @@ func nativeMemberRevisionCutClone(c *nativeMemberRevisionCut) (*nativeMemberRevi
 	if c.Workloads != nil {
 		out.Workloads = make(map[string]nativeMemberWorkloadCurrent, len(c.Workloads))
 		for id, current := range c.Workloads {
-			if id != current.Roster.ContractID || nativeMemberWorkloadCurrentValid(current, c.Binding) == false {
+			if id != current.Roster.ContractID || !nativeMemberWorkloadCurrentValid(current, c.Binding) {
 				return nil, errNativeMember
 			}
 			current.Roster.Pods = append([]model.CapacityNativeWorkerWorkloadRosterPod{}, current.Roster.Pods...)

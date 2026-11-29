@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -18,8 +19,10 @@ import (
 
 // Transport fixtures, not signed cuts, database rights or Kubernetes effects.
 type workloadListenerFixture struct {
-	config NativeWorkerMemberListenerConfig
-	calls  atomic.Int64
+	config        NativeWorkerMemberListenerConfig
+	calls         atomic.Int64
+	redeemFailure atomic.Bool
+	lastPermit    atomic.Pointer[model.CapacityNativeWorkerWorkloadEvictionPermit]
 }
 
 func (b *workloadListenerFixture) observer() model.CapacityNativeWorkerMemberEndpoint {
@@ -45,7 +48,15 @@ func (b *workloadListenerFixture) Read(_ context.Context, in model.CapacityNativ
 }
 func (b *workloadListenerFixture) Redeem(_ context.Context, in model.CapacityNativeWorkerWorkloadEvictionSelectors) (model.CapacityNativeWorkerWorkloadEvictionPermit, error) {
 	b.calls.Add(1)
-	return model.NewCapacityNativeWorkerWorkloadEvictionPermit(b.eviction(in.PermitID), base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	permit, err := model.NewCapacityNativeWorkerWorkloadEvictionPermit(b.eviction(in.PermitID), base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		return permit, err
+	}
+	b.lastPermit.Store(&permit)
+	if b.redeemFailure.Load() {
+		return permit, errors.New("CI-only workload backend refused redemption")
+	}
+	return permit, nil
 }
 func (b *workloadListenerFixture) Receive(_ context.Context, _ model.CapacityNativeWorkerWorkloadEvictionReceive) error {
 	b.calls.Add(1)
@@ -85,7 +96,7 @@ func TestNativeWorkloadListenerSharesActualTLSButKeepsSelectorAndRoleIsolation(t
 			q := url.Values{"binding_name": {"source-owned-workload"}, "permit_id": {memberListenerTestPermitID}}
 			status, raw := memberListenerResponse(t, client, request("read", q, nil))
 			var read model.CapacityNativeWorkerWorkloadEvictionRead
-			if status != 200 || json.Unmarshal(raw, &read) != nil || read.MutationPermitted || read.Redeemable {
+			if status != 200 || json.Unmarshal(raw, &read) != nil || read.Schema != model.CapacityNativeWorkerWorkloadEvictionReadSchema || read.BindingName != "source-owned-workload" || read.Context.PermitID != memberListenerTestPermitID || read.MutationPermitted || read.Redeemable {
 				t.Fatal("historical read exposed a grant", status)
 			}
 			before := work.calls.Load()
@@ -102,7 +113,7 @@ func TestNativeWorkloadListenerSharesActualTLSButKeepsSelectorAndRoleIsolation(t
 			status, raw = memberListenerResponse(t, client, request("read", observe, nil))
 			if role == "kube_member_reader" {
 				var out model.CapacityNativeWorkerWorkloadObserveRead
-				if status != 200 || json.Unmarshal(raw, &out) != nil || out.Redeemable || out.MutationPermitted || out.Context.RequestID != memberListenerTestReadID {
+				if status != 200 || json.Unmarshal(raw, &out) != nil || out.Schema != model.CapacityNativeWorkerWorkloadObserveReadSchema || out.BindingName != "source-owned-workload" || out.Redeemable || out.MutationPermitted || out.Context.RequestID != memberListenerTestReadID {
 					t.Fatal("reader request identity/flags", status)
 				}
 			} else if status != 400 {
@@ -117,6 +128,20 @@ func TestNativeWorkloadListenerSharesActualTLSButKeepsSelectorAndRoleIsolation(t
 				}
 			} else if status != 200 || !bytes.Contains(raw, []byte(`"settlement_token"`)) {
 				t.Fatal("original writer carrier unavailable", status)
+			}
+			if role == "kube_member_writer" {
+				work.redeemFailure.Store(true)
+				before = work.calls.Load()
+				status, raw = memberListenerResponse(t, client, request("redeem", nil, selector))
+				lastPermit := work.lastPermit.Load()
+				if lastPermit == nil {
+					t.Fatal("failed redemption did not exercise its private grant")
+				}
+				_, grantErr := lastPermit.PublicContext()
+				if status != http.StatusServiceUnavailable || work.calls.Load() != before+1 || grantErr == nil || bytes.Contains(raw, []byte(`"settlement_token"`)) {
+					t.Fatal("failed redemption retained or exposed a private grant", status)
+				}
+				work.redeemFailure.Store(false)
 			}
 			before = work.calls.Load()
 			mixed := []byte(`{"binding_name":"source-owned-workload","permit_id":"` + memberListenerTestPermitID + `","request_id":"` + memberListenerTestReadID + `"}`)
