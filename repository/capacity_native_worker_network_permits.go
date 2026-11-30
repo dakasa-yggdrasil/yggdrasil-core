@@ -380,7 +380,10 @@ func (s *CapacityNativeWorkerMemberStore) networkIssueCurrentTx(ctx context.Cont
 	}
 	qualified := nativeMemberCurrentFacts{facts: f.Facts, cut: f.cut}
 	factsEnd := nativeMemberCurrentFactsEnd(p, a, qualified)
-	end := nativeMemberMin(r.Context.ExpiresAt, callerEnd.UTC(), parentEnd, factsEnd)
+	// Redemption compares fresh evidence to the stored timestamptz. Round
+	// down before persisting the expiry in both the grant and the index so
+	// PostgreSQL cannot make the indexed deadline later than its evidence.
+	end := nativeMemberMin(r.Context.ExpiresAt, callerEnd.UTC(), parentEnd, factsEnd).UTC().Truncate(time.Microsecond)
 	now, e = st.currentCutTx(ctx, tx, p, a, f.cut, end, factsEnd)
 	if e != nil || st.currentFactsValidAt(p, a, f.Context, qualified, false, true, now) != nil || !nativeMemberEffectObserved(f.Context, f.Facts.Observation) {
 		return time.Time{}, errNativeMember

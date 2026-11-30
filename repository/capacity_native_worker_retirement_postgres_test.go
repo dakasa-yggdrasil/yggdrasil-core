@@ -663,9 +663,10 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 		t.Run(fmt.Sprint("terminal-", terminal), func(t *testing.T) {
 			f := nativeAdmittedPGFixture(t)
 			f.runtime.terminal.Store(terminal)
-			// This real deadline is the binding cap, with a non-UTC Location.
-			// Normalizing the grant must preserve its instant and never renew it.
-			deadline := time.Now().Add(20 * time.Second).In(time.FixedZone("ci-retirement-deadline", 3*60*60))
+			// The caller cutoff has a submicrosecond tail that PostgreSQL
+			// would round up. Provider JSON keeps the exact UTC instant.
+			// The network grant uses the earlier representable instant.
+			deadline := time.Now().Add(20 * time.Second).Truncate(time.Microsecond).Add(900 * time.Nanosecond).In(time.FixedZone("ci-retirement-deadline", 3*60*60))
 			ctx, cancel := context.WithDeadline(t.Context(), deadline)
 			defer cancel()
 			completed, e := f.base.store.RetireAdmitted(ctx, f.owner, f.runtime.assessment)
@@ -683,14 +684,16 @@ func TestNativeMemberAdmittedRetirementPostgresActualStoreChainAndTerminalPod(t 
 				t.Fatal("provider grant changed the original deadline instant or failed canonical UTC custody", e)
 			}
 			var networkEnd string
-			if e = f.base.f.db.QueryRowContext(ctx, `SELECT record#>>'{context,expires_at}' FROM public.capacity_native_worker_network_permits WHERE attempt_id=$1 AND action='remove'`, f.base.a.ID).Scan(&networkEnd); e != nil {
+			var storedEnd time.Time
+			if e = f.base.f.db.QueryRowContext(ctx, `SELECT record#>>'{context,expires_at}', expires_at FROM public.capacity_native_worker_network_permits WHERE attempt_id=$1 AND action='remove'`, f.base.a.ID).Scan(&networkEnd, &storedEnd); e != nil {
 				t.Fatal("immutable network grant missing", e)
 			}
 			end, e := time.Parse(time.RFC3339Nano, networkEnd)
 			f.runtime.network.networkMu.Lock()
 			originalEnd := f.runtime.network.removeExpiry
 			f.runtime.network.networkMu.Unlock()
-			if e != nil || end.Location() != time.UTC || end.After(deadline) || !end.Equal(originalEnd) || networkEnd != end.UTC().Format(time.RFC3339Nano) {
+			if e != nil || end.Location() != time.UTC || end.After(deadline) || !end.Equal(originalEnd) ||
+				!end.Equal(storedEnd) || networkEnd != end.UTC().Format(time.RFC3339Nano) {
 				t.Fatal("network grant exceeded or changed the original caller deadline", e, f.runtime.network.removeBoundary())
 			}
 			a, e := f.base.store.state.workers.Read(ctx, f.base.f.policy, f.base.a.ID)
