@@ -187,6 +187,16 @@ func TestNativeProfileTransitionPostgresInstallationCountsEveryParentChildCaptur
 	for _, action := range []string{"replacement_group_creating", "replacement_group_retiring", "replacement_group_promoting"} {
 		insertEvent(action, nil, inputs, false)
 	}
+	// The group event must not borrow the valid integer claim from the
+	// same parent's journal merely because JSONB numbers compare equal.
+	var fractionalInputs map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(nativeMemberDDLJSON(t, inputs)), &fractionalInputs); err != nil {
+		t.Fatal(err)
+	}
+	fractionalClaim := nativeAdmittedDDLCopy(t, f.claim)
+	fractionalClaim["controller_generation"] = json.RawMessage("1.0")
+	fractionalInputs["controller_claim"] = json.RawMessage(nativeMemberDDLJSON(t, fractionalClaim))
+	insertEvent("replacement_group_promoting", nil, fractionalInputs, true)
 	insertEvent("retirement_seed_retained", nil, map[string]any{"plan_id": uuid.NewString()}, true)
 	insertEvent("transition_observed", nil, inputs, true)
 	insertEvent("cas_explicit_never_exposed_disposition", id,

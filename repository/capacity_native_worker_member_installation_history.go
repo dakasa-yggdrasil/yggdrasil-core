@@ -76,10 +76,10 @@ const nativeMemberInstallationMemberHistorySQL = `WITH RECURSIVE policy AS (
        AND (x.identity->'profile_parent')-ARRAY['schema','transition_id','original_prepare','controller_claim']='{}'::jsonb
        AND x.identity#>>'{profile_parent,schema}'='native_worker_profile_retirement_parent_v1'
        AND public.capacity_native_profile_original_shape(x.identity#>'{profile_parent,original_prepare}')
-       AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=x.identity#>'{profile_parent,controller_claim}' AND h.valid)
+       AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(x.identity#>'{profile_parent,controller_claim}')::text AND h.valid)
        AND EXISTS(SELECT 1 FROM profile_history_claim_journal h
         WHERE h.transition_id::text=x.identity#>>'{profile_parent,transition_id}'
-         AND h.claim=x.identity#>'{profile_parent,controller_claim}')
+         AND h.claim_text=(x.identity#>'{profile_parent,controller_claim}')::text)
        AND x.identity->'admitted_parent'=((x.identity#>'{profile_parent,controller_claim}')-ARRAY['controller_generation','controller_fencing_token'])
         ||jsonb_build_object('schema','native_worker_admitted_retirement_parent_v1',
          'intent_generation',x.identity#>'{profile_parent,controller_claim,controller_generation}',
@@ -154,10 +154,10 @@ const nativeMemberInstallationMemberHistorySQL = `WITH RECURSIVE policy AS (
     AND jsonb_typeof(x.record->'retirement_evidence')='object'
     AND x.record#>'{retirement_evidence,original_decision_sha256}'=x.record#>'{provider_context,parent,decision_sha256}'))
    AND ((p.identity->>'parent_kind'='profile_transition_v1'
-     AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=x.record->'profile_claim' AND h.valid)
+     AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(x.record->'profile_claim')::text AND h.valid)
      AND EXISTS(SELECT 1 FROM profile_history_claim_journal h
       WHERE h.transition_id::text=p.identity#>>'{profile_parent,transition_id}'
-       AND h.claim=x.record->'profile_claim')
+       AND h.claim_text=(x.record->'profile_claim')::text)
      AND jsonb_typeof(x.context->'not_after')='string'
      AND x.context->>'not_after' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$'
      AND CASE WHEN x.context->>'not_after' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$'

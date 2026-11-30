@@ -6,6 +6,7 @@ package repository
 // The historical 124/125 DTO, equations, four lanes and 4096-byte cap remain.
 // Scope follows actual pool/registry identities and retained references, never
 // a namespace-wide foreign policy, a newest-row rule, Source age or a lease TTL.
+// Claim identity uses normalized JSONB text to preserve integral-number shape.
 const nativeProfileInstallationHistoryScopeSQL = `, history_attempt_scope AS (
  SELECT a.id FROM public.capacity_native_worker_attempts a CROSS JOIN policy m
  WHERE a.policy_id=$1 OR a.attempt->>'pool_uid'=m.spec#>>'{native_worker_pool_binding,pool_uid}'
@@ -47,48 +48,50 @@ const nativeProfileInstallationHistoryScopeSQL = `, history_attempt_scope AS (
 ), profile_history_claim_values AS (
  SELECT p.record->'controller_claim' AS claim FROM public.capacity_native_worker_profile_transitions p
  WHERE p.id IN(SELECT id FROM profile_history_scope)
- UNION SELECT q.context#>'{parent,controller_claim}' FROM public.capacity_native_worker_profile_permits q
+ UNION ALL SELECT q.context#>'{parent,controller_claim}' FROM public.capacity_native_worker_profile_permits q
  WHERE q.transition_id IN(SELECT id FROM profile_history_scope) OR q.policy_id=$1
- UNION SELECT e.payload->'controller_claim' FROM public.capacity_native_worker_profile_events e
+ UNION ALL SELECT e.payload->'controller_claim' FROM public.capacity_native_worker_profile_events e
  WHERE e.transition_id IN(SELECT id FROM profile_history_scope)
- UNION SELECT e.payload->'previous_claim' FROM public.capacity_native_worker_profile_events e
+ UNION ALL SELECT e.payload->'previous_claim' FROM public.capacity_native_worker_profile_events e
  WHERE e.transition_id IN(SELECT id FROM profile_history_scope) AND e.action='claim_change'
- UNION SELECT e.payload->'current_claim' FROM public.capacity_native_worker_profile_events e
+ UNION ALL SELECT e.payload->'current_claim' FROM public.capacity_native_worker_profile_events e
  WHERE e.transition_id IN(SELECT id FROM profile_history_scope) AND e.action='claim_change'
- UNION SELECT e.payload FROM public.capacity_native_worker_profile_events e
+ UNION ALL SELECT e.payload FROM public.capacity_native_worker_profile_events e
  WHERE e.transition_id IN(SELECT id FROM profile_history_scope) AND e.action='claim_renewed'
- UNION SELECT p.identity#>'{profile_parent,controller_claim}' FROM public.capacity_native_worker_member_plans p
+ UNION ALL SELECT p.identity#>'{profile_parent,controller_claim}' FROM public.capacity_native_worker_member_plans p
  WHERE p.attempt_id IN(SELECT id FROM history_attempt_scope) OR p.attempt_id::text IN(SELECT id FROM profile_history_attempt_refs)
   OR p.id IN(SELECT member_plan_id FROM profile_history_children)
- UNION SELECT q.record->'profile_claim' FROM public.capacity_native_worker_member_permits q
+ UNION ALL SELECT q.record->'profile_claim' FROM public.capacity_native_worker_member_permits q
  WHERE q.attempt_id IN(SELECT id FROM history_attempt_scope)
   OR q.attempt_id::text IN(SELECT id FROM profile_history_attempt_refs)
   OR q.plan_id IN(SELECT member_plan_id FROM profile_history_children)
 ), profile_history_claims AS (
- SELECT CASE WHEN jsonb_typeof(c.claim)='object' THEN c.claim ELSE NULL END AS claim,
- COALESCE(CASE WHEN jsonb_typeof(c.claim)='object' THEN public.capacity_native_profile_claim_shape(c.claim)
-  AND octet_length(c.claim::text)<=65536
+ SELECT c.claim,c.claim_text,
+ COALESCE(public.capacity_native_profile_claim_shape(c.claim)
   AND NOT EXISTS(SELECT 1 FROM (VALUES('controller_generation'),('controller_fencing_token'),('dispatch_fencing_token')) k(name)
    WHERE NOT CASE WHEN c.claim->>k.name ~ '^[1-9][0-9]{0,18}$'
     THEN (c.claim->>k.name)::numeric<=9223372036854775807 ELSE false END)
   AND CASE WHEN c.claim->>'lease_expires_at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$'
    THEN pg_input_is_valid(c.claim->>'lease_expires_at','timestamp with time zone')
-    AND c.claim->>'lease_expires_at' !~ '^0001-01-01T00:00:00([.]0+)?Z$' ELSE false END
-  ELSE false END,false) AS valid
- FROM profile_history_claim_values c
+    AND c.claim->>'lease_expires_at' !~ '^0001-01-01T00:00:00([.]0+)?Z$' ELSE false END,false) AS valid
+ FROM (
+  SELECT DISTINCT ON (v.claim::text COLLATE "C") v.claim,v.claim::text COLLATE "C" AS claim_text
+  FROM profile_history_claim_values v
+  WHERE jsonb_typeof(v.claim)='object' AND octet_length(v.claim::text)<=65536
+ ) c
 ), profile_history_claim_chain AS (
  SELECT p.id AS transition_id,e.payload->'controller_claim' AS claim,e.id AS last_event
  FROM public.capacity_native_worker_profile_transitions p
  JOIN public.capacity_native_worker_profile_events e ON e.transition_id=p.id AND e.policy_id=p.policy_id AND e.namespace=p.namespace
- JOIN profile_history_claims h ON h.claim=e.payload->'controller_claim' AND h.valid
+ JOIN profile_history_claims h ON h.claim_text=(e.payload->'controller_claim')::text AND h.valid
  WHERE p.id IN(SELECT id FROM profile_history_scope) AND e.action='original_prepare_retained'
   AND e.permit_id IS NULL AND e.payload->'identity'=p.identity AND e.payload->'original'=p.record->'original'
   AND e.payload->>'revision'='1' AND jsonb_typeof(e.payload->'revision')='number' AND e.payload->>'state'='preparing'
  UNION ALL SELECT c.transition_id,e.payload->'current_claim',e.id
  FROM profile_history_claim_chain c
  JOIN public.capacity_native_worker_profile_events e ON e.transition_id=c.transition_id AND e.id>c.last_event
- JOIN profile_history_claims previous ON previous.claim=e.payload->'previous_claim' AND previous.valid
- JOIN profile_history_claims next_claim ON next_claim.claim=e.payload->'current_claim' AND next_claim.valid
+ JOIN profile_history_claims previous ON previous.claim_text=(e.payload->'previous_claim')::text AND previous.valid
+ JOIN profile_history_claims next_claim ON next_claim.claim_text=(e.payload->'current_claim')::text AND next_claim.valid
  JOIN public.capacity_native_worker_profile_transitions p ON p.id=c.transition_id AND p.policy_id=e.policy_id AND p.namespace=e.namespace
  WHERE e.action='claim_change' AND e.permit_id IS NULL
   AND e.payload->>'schema'='native_worker_profile_claim_change_v1' AND e.payload->>'transition_id'=p.id::text
@@ -103,9 +106,9 @@ const nativeProfileInstallationHistoryScopeSQL = `, history_attempt_scope AS (
    THEN (next_claim.claim->>'controller_generation')::numeric=(previous.claim->>'controller_generation')::numeric+1
     AND (next_claim.claim->>'controller_fencing_token')::numeric=(previous.claim->>'controller_fencing_token')::numeric+1 ELSE false END
 ), profile_history_claim_journal AS (
- SELECT transition_id,claim FROM profile_history_claim_chain
- UNION SELECT e.transition_id,e.payload FROM public.capacity_native_worker_profile_events e
- JOIN profile_history_claims h ON h.claim=e.payload AND h.valid
+ SELECT transition_id,claim::text COLLATE "C" AS claim_text FROM profile_history_claim_chain
+ UNION SELECT e.transition_id,h.claim_text FROM public.capacity_native_worker_profile_events e
+ JOIN profile_history_claims h ON h.claim_text=e.payload::text AND h.valid
  JOIN public.capacity_native_worker_profile_transitions p ON p.id=e.transition_id AND p.policy_id=e.policy_id AND p.namespace=e.namespace
  JOIN profile_history_claim_chain c ON c.transition_id=e.transition_id AND (c.claim-'lease_expires_at')=(e.payload-'lease_expires_at')
  WHERE e.action='claim_renewed' AND e.permit_id IS NULL
@@ -201,8 +204,8 @@ const nativeProfileInstallationHistoryCTEsSQL = `, profile_owners AS (
    AND p.record-ARRAY['identity','state','revision','controller_claim','original','current']='{}'::jsonb
    AND p.record->'identity'=p.identity AND p.record->>'state'=p.state
    AND jsonb_typeof(p.record->'revision')='number' AND p.record->>'revision'=p.revision::text
-   AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=p.record->'controller_claim' AND h.valid)
-   AND EXISTS(SELECT 1 FROM profile_history_claim_journal h WHERE h.transition_id=p.id AND h.claim=p.record->'controller_claim')
+   AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(p.record->'controller_claim')::text AND h.valid)
+   AND EXISTS(SELECT 1 FROM profile_history_claim_journal h WHERE h.transition_id=p.id AND h.claim_text=(p.record->'controller_claim')::text)
    AND jsonb_typeof(p.record->'original')='object'
    AND (p.record->'original')-ARRAY['nonce','ciphertext']='{}'::jsonb
    AND jsonb_typeof(p.record#>'{original,nonce}')='string' AND octet_length(p.record#>>'{original,nonce}')>0
@@ -366,7 +369,7 @@ const nativeProfileInstallationHistoryCTEsSQL = `, profile_owners AS (
    AND q.context#>>'{parent,schema}'='native_worker_profile_transition_parent_v1'
    AND q.context#>>'{parent,transition_id}'=p.id::text
    AND q.context#>'{parent,original_prepare}'=p.identity->'original_prepare'
-   AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=q.context#>'{parent,controller_claim}' AND h.valid)
+   AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(q.context#>'{parent,controller_claim}')::text AND h.valid)
    AND jsonb_typeof(q.context->'not_after')='string'
    AND q.context->>'not_after' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$'
    AND CASE WHEN q.context->>'not_after' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$'
@@ -466,7 +469,7 @@ const nativeProfileInstallationHistoryCTEsSQL = `, profile_owners AS (
     AND e.payload-ARRAY['schema','transition_id','entity_kind','entity_id','attempt_id','state','core_source_commit','controller_claim','right']='{}'::jsonb
     AND e.payload->>'schema'='native_worker_profile_right_capture_v1'
     AND e.payload->>'transition_id'=p.id::text AND e.payload->>'core_source_commit'=p.source_commit
-    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=e.payload->'controller_claim' AND h.valid)
+    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(e.payload->'controller_claim')::text AND h.valid)
     AND right_row.id IS NOT NULL AND right_row.policy_id=e.policy_id AND right_row.namespace=e.namespace
     AND right_row.attempt_id::text=e.payload->>'attempt_id'
     AND a.id IS NOT NULL AND a.attempt->>'source_commit'=p.source_commit
@@ -504,7 +507,7 @@ const nativeProfileInstallationHistoryCTEsSQL = `, profile_owners AS (
     AND e.payload-ARRAY['schema','transition_id','original_decision_sha256','controller_claim','assessment','pool','valid_until']='{}'::jsonb
     AND e.payload->>'schema'='native_worker_profile_current_inputs_v1' AND e.payload->>'transition_id'=p.id::text
     AND e.payload->'original_decision_sha256'=p.identity#>'{original_prepare,decision_sha256}'
-    AND EXISTS(SELECT 1 FROM profile_history_claim_journal h WHERE h.transition_id=p.id AND h.claim=e.payload->'controller_claim')
+    AND EXISTS(SELECT 1 FROM profile_history_claim_journal h WHERE h.transition_id=p.id AND h.claim_text=(e.payload->'controller_claim')::text)
     AND jsonb_typeof(e.payload->'assessment')='object'
     AND e.payload#>'{assessment,native_worker_pool}'=e.payload->'pool'
     AND jsonb_typeof(e.payload#>'{assessment,snapshot}')='object' AND jsonb_typeof(e.payload#>'{assessment,evidence}')='array'
@@ -534,8 +537,8 @@ const nativeProfileInstallationHistoryCTEsSQL = `, profile_owners AS (
      'parent_revision','owner_revision','current_inputs_sha256','current_inputs']='{}'::jsonb
     AND e.payload->>'schema'='native_worker_profile_claim_change_v1' AND e.payload->>'transition_id'=p.id::text
     AND e.payload->'original_decision_sha256'=p.identity#>'{original_prepare,decision_sha256}'
-    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=e.payload->'previous_claim' AND h.valid)
-    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=e.payload->'current_claim' AND h.valid)
+    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(e.payload->'previous_claim')::text AND h.valid)
+    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(e.payload->'current_claim')::text AND h.valid)
     AND CASE WHEN e.payload#>>'{previous_claim,controller_generation}' ~ '^[1-9][0-9]{0,18}$'
       AND e.payload#>>'{previous_claim,controller_fencing_token}' ~ '^[1-9][0-9]{0,18}$'
       AND e.payload#>>'{current_claim,controller_generation}' ~ '^[1-9][0-9]{0,18}$'
@@ -549,13 +552,13 @@ const nativeProfileInstallationHistoryCTEsSQL = `, profile_owners AS (
     AND jsonb_typeof(e.payload->'current_inputs_sha256')='string' AND e.payload->>'current_inputs_sha256' ~ '^[0-9a-f]{64}$'
     AND EXISTS(SELECT 1 FROM profile_history_ciphers v WHERE v.value=e.payload->'current_inputs' AND v.valid)
    WHEN e.action='claim_renewed' THEN e.permit_id IS NULL
-    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=e.payload AND h.valid)
+    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=e.payload::text AND h.valid)
    WHEN e.action='original_prepare_retained' THEN e.permit_id IS NULL
     AND e.payload-ARRAY['identity','state','revision','controller_claim','original','current']='{}'::jsonb
     AND e.payload->'identity'=p.identity AND e.payload->'original'=p.record->'original'
     AND jsonb_typeof(e.payload->'revision')='number' AND e.payload->>'revision'='1'
     AND e.payload->>'state'='preparing'
-    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim=e.payload->'controller_claim' AND h.valid)
+    AND EXISTS(SELECT 1 FROM profile_history_claims h WHERE h.claim_text=(e.payload->'controller_claim')::text AND h.valid)
     AND (NOT e.payload ? 'current' OR EXISTS(SELECT 1 FROM profile_history_ciphers v WHERE v.value=e.payload->'current' AND v.valid))
    WHEN e.action IN('profile_cas_issued','profile_cas_redeemed','profile_cas_dispatch_started',
     'original_return_retained','profile_cas_observed','profile_cas_no_effect') THEN q.valid AND e.permit_id=q.id
