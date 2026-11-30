@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: 3624de66c48feb058829287c27fcbff5bbbf79e6
-verified_diff_sha256: 158b93446fb4ac8771fff809a7c5ce53f4b873ff96daaab9d2eb097844cbaaac
+verified_at_commit: 8913c9b1955eb64d9550a6a3321222b6d083a940
+verified_diff_sha256: cebbdbc4f44a098eee29d69f8ad43a95f9f9d77895eef2e26ce9de5ec08ce683
 reconciler_schema: 1
 
 This candidate composes admitted-worker retirement and workerless eviction with
@@ -38,6 +38,23 @@ This candidate accepts the STS SDK's literal root path under the existing
 fixed TLS origin, uses admitted fixture usage and valid catalog identities,
 and keeps all original timing and authorization assertions. Prior failures are
 retained. The corrected head must pass CI.
+
+The second candidate stopped in the dedicated profile lane on PostgreSQL 16
+and 17. On each major, eleven controls refused parent creation before the
+intended assertions, and one history control showed a fractional claim being
+counted as its rounded integer. The corrected fixture samples its clock after
+the actual observation and records an invocation return before testing
+takeover. The history join compares canonical JSONB text, identically in Core
+and the protected-platform mirror.
+
+Schema 126 also disambiguates the admitted network plan alias so the legacy
+retirement path can issue its permit. Its Member guard preserves ordinary
+stock-scheduler placement for the exact serving incumbent before its
+retirement admission. A PostgreSQL case covers issue and redemption within
+that original deadline. The complete census still covers 1,155 product source
+files, and all 30 service evidence pins match. Earlier CI outputs are retained
+with their original cut. Tests and analysis for these changes run in GitHub
+Actions.
 
 ## Prior CI and source reviews
 

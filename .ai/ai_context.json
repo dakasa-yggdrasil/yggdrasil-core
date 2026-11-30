@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-30T01:03:05-03:00",
+  "generated_at": "2026-11-30T01:11:47-03:00",
   "primary_language": "go",
   "languages": {
     ".go": 2113,
@@ -11,7 +11,7 @@
     ".yml": 42
   },
   "provenance": {
-    "commit": "3624de66c48feb058829287c27fcbff5bbbf79e6",
+    "commit": "8913c9b1955eb64d9550a6a3321222b6d083a940",
     "dirty": true,
     "files": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "path": "docs/SERVICE_CONTRACT.yaml",
-        "sha256": "c386433d38d3598ff4e9c1bf6970f193a320f586898a71d7858e2eb60df3647b"
+        "sha256": "786b9e0436767572cabf546bb534486de0171f46aa2c55332275c2b05d12bbbc"
       },
       {
         "path": "AGENTS.md",
@@ -66,7 +66,7 @@
     {
       "path": "repository",
       "files": 695,
-      "kb": 9424
+      "kb": 9429
     },
     {
       "path": "controllers/httpapi",
@@ -91,7 +91,7 @@
     {
       "path": "db/migrations",
       "files": 124,
-      "kb": 1841
+      "kb": 1846
     },
     {
       "path": "addons",
