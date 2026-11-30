@@ -1063,11 +1063,11 @@ BEGIN
     IF NOT (NEW.record ? 'admitted_plan_id') THEN RETURN NEW; END IF;
     IF (jsonb_typeof(NEW.record->'admitted_plan_id')='string'
         AND NEW.action='remove'
-        AND EXISTS(SELECT 1 FROM public.capacity_native_worker_member_plans p
-            WHERE p.id::text=NEW.record->>'admitted_plan_id'
-              AND p.attempt_id=NEW.attempt_id AND p.policy_id=NEW.policy_id
-              AND p.namespace=NEW.namespace AND p.kind='retirement' AND p.mode='admitted'
-              AND p.identity->>'parent_kind' IN('admitted_retirement_v1','profile_transition_v1'))) IS NOT TRUE
+        AND EXISTS(SELECT 1 FROM public.capacity_native_worker_member_plans plan_row
+            WHERE plan_row.id::text=NEW.record->>'admitted_plan_id'
+              AND plan_row.attempt_id=NEW.attempt_id AND plan_row.policy_id=NEW.policy_id
+              AND plan_row.namespace=NEW.namespace AND plan_row.kind='retirement' AND plan_row.mode='admitted'
+              AND plan_row.identity->>'parent_kind' IN('admitted_retirement_v1','profile_transition_v1'))) IS NOT TRUE
     THEN RAISE EXCEPTION 'admitted network removal requires its exact retirement plan'; END IF;
     IF TG_OP='UPDATE' AND NEW.record->'admitted_plan_id' IS DISTINCT FROM OLD.record->'admitted_plan_id' THEN
         RAISE EXCEPTION 'admitted network removal parent is immutable';
