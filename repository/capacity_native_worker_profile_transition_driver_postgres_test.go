@@ -133,8 +133,20 @@ func TestNativeProfileTransitionPostgresOverlapRetiresAdmittedOldCohortBeforeFin
 	id := f.begin(t, ctx)
 	var identity nativeProfileTransitionIdentity
 	var raw []byte
-	if err = f.db.QueryRowContext(ctx, "SELECT identity FROM public.capacity_native_worker_profile_transitions WHERE id=$1", id).Scan(&raw); err != nil || json.Unmarshal(raw, &identity) != nil || len(identity.OriginalCohort) != 1 {
+	var controllerGeneration, controllerFence int64
+	if err = f.db.QueryRowContext(ctx, `SELECT identity,
+ (record#>>'{controller_claim,controller_generation}')::bigint,
+ (record#>>'{controller_claim,controller_fencing_token}')::bigint
+ FROM public.capacity_native_worker_profile_transitions WHERE id=$1`, id).
+		Scan(&raw, &controllerGeneration, &controllerFence); err != nil || json.Unmarshal(raw, &identity) != nil || len(identity.OriginalCohort) != 1 {
 		t.Fatal("original admitted cohort was not sealed", err)
+	}
+	// The incumbent was produced by a prior planner generation and claim.
+	// This is the first profile controller claim, with its own counters.
+	if controllerGeneration != 1 || controllerFence != 1 ||
+		identity.OriginalPrepare.IntentGeneration <= controllerGeneration ||
+		identity.OriginalPrepare.IntentFencingToken <= controllerFence {
+		t.Fatal("fixture did not exercise independent planner and profile controller counters")
 	}
 	original := identity
 	children := 0

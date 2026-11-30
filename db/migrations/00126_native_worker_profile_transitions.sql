@@ -697,9 +697,9 @@ BEGIN
        OR i->>'kind' IS DISTINCT FROM 'retirement'
        OR i->>'mode' IS DISTINCT FROM 'admitted'
        OR jsonb_typeof(i->'parent_not_after') IS DISTINCT FROM 'string' THEN RETURN false; END IF;
-    IF ((i->>'parent_not_after')::timestamptz<=(header->>'lease_expires_at')::timestamptz
-       AND (header->>'controller_generation')::bigint>=(original->>'intent_generation')::bigint
-       AND (header->>'controller_fencing_token')::bigint>=(original->>'intent_fencing_token')::bigint) IS NOT TRUE THEN RETURN false; END IF;
+    -- The historical planner intent and the current profile controller have
+    -- independent counters. Each is joined to its own retained authority.
+    IF ((i->>'parent_not_after')::timestamptz<=(header->>'lease_expires_at')::timestamptz) IS NOT TRUE THEN RETURN false; END IF;
     -- Match the actual persisted original cohort, never a caller's Node/Attempt.
     SELECT * INTO p FROM public.capacity_native_worker_profile_transitions
       WHERE id::text=h->>'transition_id' AND policy_id=policy AND namespace=ns;
