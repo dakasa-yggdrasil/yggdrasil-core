@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-29T20:58:33-03:00",
+  "generated_at": "2026-11-29T21:47:15-03:00",
   "primary_language": "go",
   "languages": {
     ".go": 2033,
@@ -11,7 +11,7 @@
     ".yml": 41
   },
   "provenance": {
-    "commit": "8feb32e2731b32018c244aa076fe1232d39fba00",
+    "commit": "73857afc28ed6bc6828998f3773211dbd8066da8",
     "dirty": true,
     "files": [
       {

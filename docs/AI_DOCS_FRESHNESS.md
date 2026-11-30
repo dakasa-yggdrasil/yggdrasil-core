@@ -1,8 +1,52 @@
 # Documentation freshness
 
-verified_at_commit: 8feb32e2731b32018c244aa076fe1232d39fba00
-verified_diff_sha256: 614f35d711c98087ec13bfdb95ddc56e93d943d82cd3b0741ae6310d360a2a8c
+verified_at_commit: 73857afc28ed6bc6828998f3773211dbd8066da8
+verified_diff_sha256: 4f5bc09121785e04d42f8bf0d3bc2c9086afd115ebd8091fc35bf1880686abe8
 reconciler_schema: 1
+
+CI7 completed all 56 checks with 54 successes, one aggregate PostgreSQL
+package failure and one expected publisher skip. All published originals are
+retained: 56 API-digest/size-verified ZIPs, 54 complete job logs, the skipped
+publisher response and the external CodeQL summary with zero annotations.
+Unit131 and ownership2 passed. Member PostgreSQL matrices recorded 203 root
+executions and 202 passes; the final PG16 control was incomplete when its
+package alarm fired. No pass is inferred for that unfinished control.
+
+The complete retirement chain passed both terminal-Pod cases on PG16 and PG17.
+All three new network issue controls also passed on both majors. The real
+KinD controls passed 147 named cases and installed controls passed 44 matrix
+executions. Their existing private deadlines and effect/custody criteria are
+unchanged; previous failed originals remain failed.
+
+The 35-root PG16 repository package started its final bounded original-right
+control after 280.287 seconds, leaving 19.776 seconds before the old five-minute
+package alarm. The same control completed in 22.74 seconds on CI6 PG16 and
+22.36 seconds on CI7 PG17. Its original 35-second context and intentional
+sleep-to-original-deadline/advisory-lock barrier remained active at the alarm.
+The newly added three-case network root completed in 40.62 seconds on PG16.
+This is measured aggregate work exceeding the package budget, not a new
+operation timeout or an extension of an original right.
+
+Only the existing PostgreSQL go-test package watchdog changes from five to
+seven minutes. The actual job ceiling remains 15 minutes; unit/ownership
+watchdogs, all 20/2/4/35-second private limits, every root, selector, race/count,
+positive chain and negative clock assertion remain exact. There is no split,
+dropped case, retry, cancellation, product, SQL, ABI or runtime change.
+
+The independent one-path causal Source peer closed before publication. All
+1101 production Source facts, interface counts and 29 service evidence pins
+remain unchanged. The 138-row ADR index and Proposed ADR-0154/0155 remain fresh.
+The exact selection remains 131 unit, 35 PostgreSQL roots per major and 2 ownership roots: 168 distinct
+and 203 matrix executions intended for CI8, not passes.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the schema-one five-target Source plan and ai all
+outputs with ten actual input hashes and dirty=true provenance. Source/head
+plans must retain the same source-diff digest. All normal CI8 gates remain
+required. No local test/build/compiler/analyzer/SQL or runtime effect occurred.
+Synthetic external facts do not qualify live adoption, SDK E2E or capacity.
+
+## CI6 causal review (historical)
 
 CI6 completed all 56 checks with 53 successes, 2 failures and 1 expected
 publisher skip. All 131 unit and 2 ownership roots passed. Each PostgreSQL
