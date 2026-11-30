@@ -34,6 +34,7 @@ func newNativePlacementCmd() *cobra.Command {
 		installation.AddCommand(command)
 	}
 	root.AddCommand(installation)
+	root.AddCommand(newNativeArtifactCredentialsCmd())
 	return root
 }
 

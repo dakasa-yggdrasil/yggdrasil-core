@@ -24,13 +24,14 @@ type nativeWorkerArtifactProvider struct {
 	*nativeWorkerArtifactProviderState
 }
 type nativeWorkerArtifactProviderState struct {
-	mu     sync.RWMutex
-	closed bool
-	ctx    context.Context
-	cancel context.CancelFunc
-	db     *sql.DB
-	ref    nativeWorkerArtifactSecret
-	scope  nativeWorkerArtifactScope
+	mu      sync.RWMutex
+	closed  bool
+	ctx     context.Context
+	cancel  context.CancelFunc
+	db      *sql.DB
+	ref     nativeWorkerArtifactSecret
+	scope   nativeWorkerArtifactScope
+	renewal *nativeArtifactRenewer
 }
 
 type nativeWorkerArtifactScope struct {
@@ -64,15 +65,26 @@ func nativeArtifactScopeSHA(scope nativeWorkerArtifactScope) string {
 	return hex.EncodeToString(h[:])
 }
 
-func newNativeWorkerArtifactProvider(db *sql.DB, ref nativeWorkerArtifactSecret, scope nativeWorkerArtifactScope) (*nativeWorkerArtifactProvider, error) {
+func newNativeWorkerArtifactProvider(db *sql.DB, ref nativeWorkerArtifactSecret, scope nativeWorkerArtifactScope, pool ...string) (*nativeWorkerArtifactProvider, error) {
 	if db == nil || ref.ID == uuid.Nil || !nativeRuntimeName.MatchString(ref.Namespace) || !nativeRuntimeName.MatchString(ref.Name) ||
 		!nativeRuntimeSHA.MatchString(ref.ScopeSHA256) || ref.ScopeSHA256 != nativeArtifactScopeSHA(scope) || !nativeRuntimeSource.MatchString(scope.CoreSourceCommit) ||
 		scope.PolicyID == uuid.Nil || !nativeRuntimeName.MatchString(scope.Profile) || scope.Bucket == "" || scope.Key == "" || scope.VersionID == "" ||
 		scope.Schema != "native_worker_artifact_reader_v1" || scope.BucketOwner != "153828470928" || scope.Region != "us-east-1" || scope.Action != "s3:GetObjectVersion" {
 		return nil, errNativeWorkerInstallation
 	}
+	var renewal *nativeArtifactRenewer
+	if ref.Renewal != nil {
+		if len(pool) != 1 {
+			return nil, errNativeWorkerInstallation
+		}
+		var err error
+		renewal, err = newNativeArtifactRenewer(*ref.Renewal, ref, scope, pool[0])
+		if err != nil {
+			return nil, errNativeWorkerInstallation
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &nativeWorkerArtifactProvider{&nativeWorkerArtifactProviderState{ctx: ctx, cancel: cancel, db: db, ref: ref, scope: scope}}, nil
+	return &nativeWorkerArtifactProvider{&nativeWorkerArtifactProviderState{ctx: ctx, cancel: cancel, db: db, ref: ref, scope: scope, renewal: renewal}}, nil
 }
 
 func (p *nativeWorkerArtifactProvider) Retrieve(ctx context.Context) (aws.Credentials, error) {
@@ -87,6 +99,9 @@ func (p *nativeWorkerArtifactProvider) Retrieve(ctx context.Context) (aws.Creden
 	call, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(p.ctx, cancel)
 	defer func() { stop(); cancel() }()
+	if p.renewal != nil {
+		return p.renewal.retrieve(call, p.nativeWorkerArtifactProviderState)
+	}
 	s, err := repository.GetManagedSecret(call, p.db, model.GetManagedSecretRequest{Namespace: p.ref.Namespace, Name: p.ref.Name})
 	now := time.Now().UTC()
 	if err != nil || call.Err() != nil || s.ID != p.ref.ID || s.Namespace != p.ref.Namespace || s.Name != p.ref.Name || s.Status != "active" || s.Version < 1 ||
@@ -120,6 +135,9 @@ func (p *nativeWorkerArtifactProvider) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closed = true
+	if p.renewal != nil {
+		p.renewal.client.CloseIdleConnections()
+	}
 	p.db = nil
 	return nil
 }

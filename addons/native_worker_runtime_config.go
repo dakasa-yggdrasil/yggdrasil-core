@@ -99,10 +99,11 @@ type nativeWorkerGuestFiles struct {
 }
 
 type nativeWorkerArtifactSecret struct {
-	ID          uuid.UUID `json:"id"`
-	Namespace   string    `json:"namespace"`
-	Name        string    `json:"name"`
-	ScopeSHA256 string    `json:"scope_sha256"`
+	ID          uuid.UUID                    `json:"id"`
+	Namespace   string                       `json:"namespace"`
+	Name        string                       `json:"name"`
+	ScopeSHA256 string                       `json:"scope_sha256"`
+	Renewal     *nativeArtifactRenewalConfig `json:"renewal,omitempty"`
 }
 
 func (nativeWorkerRuntimeConfig) String() string {
@@ -118,7 +119,7 @@ func nativeWorkerConfigDecode(raw []byte, source string) (nativeWorkerRuntimeCon
 	if len(raw) == 0 || len(raw) > 256<<10 || capacity.DecodeNativeCapacity(json.RawMessage(raw), &c) != nil ||
 		c.Schema != nativeWorkerRuntimeSchema || !nativeRuntimeSource.MatchString(source) || c.CoreSourceCommit != source ||
 		c.Policy.ID == uuid.Nil || !nativeRuntimeName.MatchString(c.Policy.Namespace) || !nativeRuntimeName.MatchString(c.Policy.Name) ||
-		c.Policy.Version < 1 || !nativeRuntimeSHA.MatchString(c.Policy.Checksum) || !nativeRuntimeSHA.MatchString(c.PoolReaderScopeSHA256) || len(c.Profiles) < 1 || len(c.Profiles) > 256 {
+		c.Policy.Version < 1 || !nativeRuntimeSHA.MatchString(c.Policy.Checksum) || !nativeRuntimeSHA.MatchString(c.PoolReaderScopeSHA256) || len(c.Profiles) < 1 || len(c.Profiles) > 256 || nativeArtifactRenewalFrames(raw) != nil {
 		return nativeWorkerRuntimeConfig{}, errNativeWorkerInstallation
 	}
 	seen := map[string]bool{}

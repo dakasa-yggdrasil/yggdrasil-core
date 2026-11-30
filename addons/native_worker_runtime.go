@@ -125,6 +125,13 @@ func newNativeWorkerRuntimeOwner(ctx context.Context, db *sql.DB, policy model.M
 	if (p.NativeWorkerLifecycleBinding.Members == nil) != (c.Members == nil) {
 		return nil, errNativeWorkerInstallation
 	}
+	// Opt-in credential renewal does not open a runtime or repair a malformed
+	// policy. Qualify its protected declarations before any STS request.
+	for _, f := range c.Profiles {
+		if f.ArtifactCredentials.Renewal != nil && (!p.ExecutionEnabled || capacity.ValidatePolicy(p) != nil || nativeArtifactRenewalValid(*f.ArtifactCredentials.Renewal, f.ArtifactCredentials, nativeArtifactScope(c, f), p.NativeWorkerPoolBinding.PoolUID) != nil) {
+			return nil, errNativeWorkerInstallation
+		}
+	}
 	// Copy the real JSONB bytes, rather than compacting them through Marshal.
 	policy.Spec = append(json.RawMessage(nil), policy.Spec...)
 	o := &nativeWorkerRuntimeOwner{&nativeWorkerRuntimeOwnerState{db: db, policy: policy, mutations: map[string]*capacity.NativeWorkerRPCClient{}, poolReaderScopeSHA256: c.PoolReaderScopeSHA256}}
@@ -174,7 +181,7 @@ func newNativeWorkerRuntimeOwner(ctx context.Context, db *sql.DB, policy model.M
 		if !exists {
 			return nil, errNativeWorkerInstallation
 		}
-		provider, e := newNativeWorkerArtifactProvider(db, f.ArtifactCredentials, nativeArtifactScope(c, f))
+		provider, e := newNativeWorkerArtifactProvider(db, f.ArtifactCredentials, nativeArtifactScope(c, f), p.NativeWorkerPoolBinding.PoolUID)
 		if e != nil {
 			return nil, e
 		}
