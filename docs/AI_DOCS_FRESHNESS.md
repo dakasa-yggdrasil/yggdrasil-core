@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: 2b04296a4fa5e5b5e3ed93eae0680e5a7f86086f
-verified_diff_sha256: 6ae0d4cba76eb10e82525d295f1ba57202abe5e2776a77d267c9cc08745d5e2d
+verified_at_commit: 8eec7ef64ce588ee80f9fee34f1603c336b8c795
+verified_diff_sha256: 2f26d9097e1a398094e3c1705bb71f1da2756b6da672be186f86d35d3619b77d
 reconciler_schema: 1
 
 This candidate composes admitted-worker retirement and workerless eviction with
@@ -74,6 +74,11 @@ PostgreSQL 16 completed the overlap case in that bounded context. The
 PostgreSQL 17 incumbent reached its final Member operation but stayed in
 the draining state. The CI fixture now records only redacted Member and
 network state on failure to identify which settlement gate refused progress.
+
+Network removal now retains the earliest qualified permit cutoff rounded
+down to PostgreSQL microseconds in both the immutable JSON and the indexed
+deadline. The admitted retirement fixture exercises a caller cutoff with a
+fractional microsecond and compares the persisted forms after the real chain.
 
 ## Prior CI and source reviews
 
