@@ -514,6 +514,64 @@ BEGIN
        OR a->>'pool_epoch' IS DISTINCT FROM p.identity->>'epoch' THEN
         RAISE EXCEPTION 'Native profile parent fences foreign or old physical rights';
     END IF;
+    -- Stock scheduler placement for an exact serving incumbent is not a
+    -- transition-created physical right. Keep its original placement deadline
+    -- and existing Member guards; begin retirement fences this route.
+    IF TG_TABLE_NAME='capacity_native_worker_member_permits' AND x->>'action'='bind_pod'
+       AND a->>'profile'=p.identity->>'from_profile' THEN
+        right_context:=x->'context';
+        IF (p.state IN('preparing','creating','warming','retiring')
+           AND a->>'state'='admitted' AND a->>'namespace'=p.namespace
+           AND a->'pool_uid'=p.identity->'pool_uid' AND a->'registry'=p.identity->'registry'
+           AND x->>'capability'='ensure_native_worker_pod_placement'
+           AND x->>'policy_id'=p.policy_id::text AND x->>'namespace'=p.namespace
+           AND NOT (x->'record' ? 'profile_claim')
+           AND right_context->>'mode'='admitted'
+           AND right_context->'profile'=a->'profile' AND right_context->'physical'=a->'physical'
+           AND right_context->'birth_sha256'=a->'birth_sha256'
+           AND right_context->'policy_checksum'=a->'policy_checksum'
+           AND right_context->'core_source_commit'=a->'source_commit'
+           AND right_context->'intent_generation'=a->'generation'
+           AND right_context->'fencing_token'=a->'fencing_token'
+           AND right_context->'pool_uid'=p.identity->'pool_uid' AND right_context->'epoch'=p.identity->'epoch'
+           AND right_context->'registry'=p.identity->'registry'
+           AND right_context->'realm_namespace'=p.identity#>'{registry,namespace}'
+           AND right_context->'realm_uid'=p.identity->'realm_uid' AND right_context->'owner'=p.identity->'owner'
+           AND right_context#>'{node,uid}'=a->'node_uid'
+           AND right_context#>'{node,provider_id}'=a#>'{physical,provider_id}'
+           AND COALESCE(right_context->>'admission_receipt_sha256','') ~ '^[0-9a-f]{64}$'
+           AND EXISTS(SELECT 1 FROM jsonb_array_elements(p.identity->'original_cohort') cohort
+               JOIN public.manifests binding ON binding.id=p.policy_id AND binding.kind='capacity_policy'
+               CROSS JOIN LATERAL jsonb_array_elements(binding.spec#>'{native_worker_pool_binding,profiles}') profile
+               WHERE binding.active AND binding.checksum=p.identity->>'policy_checksum'
+                 AND cohort->>'attempt_id'=target_attempt::text AND cohort->'node_uid'=a->'node_uid'
+                 AND cohort->'provider_id'=a#>'{physical,provider_id}' AND cohort->'profile'=a->'profile'
+                 AND cohort->'birth_sha256'=a->'birth_sha256' AND cohort->'physical_spec_sha256'=a->'physical_spec_sha256'
+                 AND cohort->'admission_receipt_sha256'=right_context->'admission_receipt_sha256'
+                 AND profile->'profile'=a->'profile'
+                 AND profile->'registration_binding_sha256'=cohort->'registration_binding_sha256')
+           AND EXISTS(SELECT 1 FROM public.capacity_native_worker_member_plans placement
+               WHERE placement.id::text=x->>'plan_id' AND placement.attempt_id=target_attempt
+                 AND placement.policy_id=p.policy_id AND placement.namespace=p.namespace
+                 AND placement.kind='placement' AND placement.mode='admitted'
+                 AND placement.subject_uid::text=x->>'subject_uid'
+                 AND placement.identity->>'parent_kind'='stock_scheduler_v1'
+                 AND placement.identity->'source_commit'=a->'source_commit'
+                 AND placement.identity->'policy_checksum'=a->'policy_checksum'
+                 AND placement.identity->'generation'=a->'generation' AND placement.identity->'fence'=a->'fencing_token'
+                 AND placement.identity->'realm_uid'=p.identity->'realm_uid'
+                 AND placement.identity->'pool_uid'=p.identity->'pool_uid' AND placement.identity->'epoch'=p.identity->'epoch'
+                 AND placement.identity->'birth_sha256'=a->'birth_sha256'
+                 AND (placement.state='active' OR (TG_OP='INSERT' AND placement.state='preparing'))
+                 AND (right_context->>'not_after')::timestamptz>clock_timestamp()
+                 AND (right_context->>'not_after')::timestamptz<=(placement.identity->>'parent_not_after')::timestamptz)
+           AND NOT EXISTS(SELECT 1 FROM public.capacity_native_worker_member_plans retiring
+               WHERE retiring.attempt_id=target_attempt AND retiring.kind='retirement'
+                 AND retiring.state NOT IN('settled','cancelled'))) IS NOT TRUE THEN
+            RAISE EXCEPTION 'incumbent placement requires its exact serving cohort and ordinary plan';
+        END IF;
+        RETURN NEW;
+    END IF;
     claim:=p.record->'controller_claim';
     SELECT * INTO o FROM public.capacity_native_worker_profile_owners
         WHERE policy_id=p.policy_id AND namespace=p.namespace;

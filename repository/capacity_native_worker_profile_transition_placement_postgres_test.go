@@ -144,4 +144,64 @@ func TestNativeProfileTransitionPostgresIncumbentPlacementKeepsOrdinaryDeadline(
 	}); err != nil {
 		t.Fatal(err)
 	}
+
+	// Exercise the new SQL gate using the real Attempt and stock-scheduler
+	// Seed. The issued/redeemed rows are explicitly SQL-only fixtures; this
+	// does not qualify the allocator-fence RPCs or an actual Pod Bind.
+	issued := seed
+	issued.PermitID = uuid.NewString()
+	issued.PlacementFenceSHA256 = strings.Repeat("6", 64)
+	seedID := uuid.MustParse(seed.PermitID)
+	writeIssued := func(c model.CapacityNativeWorkerMemberContext) error {
+		return m.state.workers.tx(ctx, f.policy, func(tx *sql.Tx, _ model.CapacityPolicySpec, now time.Time) error {
+			return nativeMemberWriteTx(ctx, tx, f.policy, nativeMemberRecord{Context: c, State: "issued", Revision: 1, SeedID: seedID}, true, now)
+		})
+	}
+	const incumbentGuard = "incumbent placement requires its exact serving cohort and ordinary plan"
+	unrelated := issued
+	node := *unrelated.Node
+	node.UID = uuid.NewString()
+	unrelated.Node = &node
+	if got := nativeMemberDDLCode(t, writeIssued(unrelated), "P0001"); got.Message != incumbentGuard {
+		t.Fatalf("unrelated Node reached a different SQL gate: %v", got)
+	}
+	if err = writeIssued(issued); err != nil {
+		t.Fatal("real SQL issued incumbent exceeded only the Profile clock", err)
+	}
+	permitID := uuid.MustParse(issued.PermitID)
+	if err = m.state.workers.tx(ctx, f.policy, func(tx *sql.Tx, _ model.CapacityPolicySpec, now time.Time) error {
+		plan, err := nativeMemberPlanLoadTx(ctx, tx, f.policy, uuid.MustParse(seed.PlanID))
+		if err != nil {
+			return err
+		}
+		plan.State, plan.Revision = "active", plan.Revision+1
+		if err = nativeMemberPlanWriteTx(ctx, tx, f.policy, plan, false, now); err != nil {
+			return err
+		}
+		return nativeMemberDDLUpdate(ctx, tx, permitID, "issued", map[string]any{"dispatch_started_at": now})
+	}); err != nil {
+		t.Fatal("SQL dispatch framing prerequisite", err)
+	}
+	if err = nativeMemberDDLUpdate(ctx, f.db, permitID, "redeemed", map[string]any{
+		"settlement_token_sha256": strings.Repeat("7", 64), "redeemed_at": time.Now().UTC(),
+	}); err != nil {
+		t.Fatal("real SQL incumbent redeem lost the ordinary placement deadline", err)
+	}
+	if err = m.state.workers.tx(ctx, f.policy, func(tx *sql.Tx, _ model.CapacityPolicySpec, now time.Time) error {
+		a, _, err := nativeAttemptLoadTx(ctx, tx, f.policy, idOld)
+		if err != nil {
+			return err
+		}
+		// Model the retained draining state that begins retirement. No effect
+		// or staged retirement authority is fabricated by this fixture.
+		a.State, a.Revision, a.UpdatedAt = "draining", a.Revision+1, now
+		return nativeAttemptWriteTx(ctx, tx, a, nil, false, nil)
+	}); err != nil {
+		t.Fatal("retained draining-state prerequisite", err)
+	}
+	issued.PermitID = uuid.NewString()
+	if got := nativeMemberDDLCode(t, writeIssued(issued), "P0001"); got.Message != incumbentGuard {
+		t.Fatalf("draining incumbent reached a different SQL gate: %v", got)
+	}
+
 }
