@@ -137,11 +137,12 @@ func ReplaceNativeArtifactCredentials(ctx context.Context, p NativeArtifactSecre
 			return NativeArtifactCredentialMaterial{}, ErrNativeArtifactCredentials
 		}
 		count++
-		if v.ID == s.consumer.ID {
+		switch v.ID {
+		case s.consumer.ID:
 			currentConsumer = v
-		} else if v.ID == s.issuer.ID {
+		case s.issuer.ID:
 			currentIssuer = v
-		} else {
+		default:
 			_ = rows.Close()
 			return NativeArtifactCredentialMaterial{}, ErrNativeArtifactCredentials
 		}

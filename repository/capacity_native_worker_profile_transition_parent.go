@@ -157,9 +157,10 @@ func (st *nativeProfileStoreState) claimTx(ctx context.Context, tx *sql.Tx, old 
 	if !end.After(now) {
 		return out, ErrCapacityLease
 	}
-	generation, fence, revision := int64(1), int64(1), int64(1)
+	generation, fence := int64(1), int64(1)
 	if exists {
-		generation, fence, revision = old.Generation, old.Fence, old.Revision+1
+		generation, fence = old.Generation, old.Fence
+		revision := old.Revision + 1
 		if !same {
 			generation++
 			fence++

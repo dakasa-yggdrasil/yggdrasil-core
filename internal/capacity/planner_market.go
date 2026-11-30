@@ -36,10 +36,6 @@ func selectMarketProfile(p model.CapacityPolicySpec, profiles []MarketProfile, u
 
 // Price-only replacement has an independent dwell. Its identity includes only
 // stable operator declarations: a fresh quote timestamp cannot reset it.
-func economicMarketDecision(p model.CapacityPolicySpec, profiles []MarketProfile, snapshot model.CapacitySnapshot, d model.CapacityDecision, now time.Time) model.CapacityDecision {
-	return economicMarketDecisionWithPlanning(p, profiles, model.CapacityAssessment{Snapshot: snapshot}, d, now)
-}
-
 func economicMarketDecisionWithPlanning(p model.CapacityPolicySpec, profiles []MarketProfile, a model.CapacityAssessment, d model.CapacityDecision, now time.Time) model.CapacityDecision {
 	snapshot := a.Snapshot
 	b := p.MarketBinding

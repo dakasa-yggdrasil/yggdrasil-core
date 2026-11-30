@@ -82,8 +82,7 @@ func (s CapacityStore) marketLedgerTx(ctx context.Context, tx *sql.Tx, policy mo
 // producer-specific observation. This common ALL-history ledger is not an
 // allocation-authority decoder; ordinary calls above keep the strict snapshot.
 func (s CapacityStore) marketLedgerObservedTx(ctx context.Context, tx *sql.Tx, policy model.Manifest, p model.CapacityPolicySpec, a model.CapacityAssessment, snapshot model.CapacitySnapshot, now time.Time) (capacity.MarketLedgerObservation, error) {
-	var ledger capacity.MarketLedgerObservation
-	ledger = capacity.MarketLedgerObservation{Complete: true, ObservedAt: now, TargetIdentity: p.TargetIdentity, Owner: p.Owner, BudgetScope: p.MarketBinding.BudgetScope, CurrentProfile: snapshot.Profile, CurrentUnits: snapshot.Units, CurrentPoolEpoch: p.NativeWorkerPoolBinding.ExpectedPoolEpoch}
+	ledger := capacity.MarketLedgerObservation{Complete: true, ObservedAt: now, TargetIdentity: p.TargetIdentity, Owner: p.Owner, BudgetScope: p.MarketBinding.BudgetScope, CurrentProfile: snapshot.Profile, CurrentUnits: snapshot.Units, CurrentPoolEpoch: p.NativeWorkerPoolBinding.ExpectedPoolEpoch}
 	profileParents, err := appendNativeProfileReservationsTx(ctx, tx, &ledger, p)
 	if err != nil {
 		return ledger, err

@@ -75,14 +75,15 @@ func (st *nativeProfileStoreState) casPoolTx(ctx context.Context, tx *sql.Tx, r 
 	if err != nil || view.CurrentProfile != r.Identity.FromProfile || len(view.Absent) != 0 || len(view.Unregistered) != 0 {
 		return view, ErrCapacityConflict
 	}
-	if phase == "empty" {
+	switch phase {
+	case "empty":
 		if len(r.Identity.OriginalCohort) != 0 || len(view.Nodes) != 0 {
 			return view, ErrCapacityConflict
 		}
 		err = st.emptyHistoryTx(ctx, tx, r.Identity.ID)
-	} else if phase == "migration" {
+	case "migration":
 		err = st.migrationReadyTx(ctx, tx, r, view)
-	} else {
+	default:
 		err = ErrCapacityConflict
 	}
 	return view, err

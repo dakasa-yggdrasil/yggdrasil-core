@@ -97,20 +97,21 @@ func nativeProfileCurrentNodesBound(r nativeProfileTransitionRecord, nodes []mod
 		}
 	}
 	for _, n := range nodes {
-		if n.Profile == r.Identity.FromProfile {
+		switch n.Profile {
+		case r.Identity.FromProfile:
 			m, ok := old[n.NodeUID]
 			if !ok || n.ProviderID != m.ProviderID || n.CapacityPolicyID != r.Identity.PolicyID.String() ||
 				n.RegistrationReceiptSHA256 != m.BirthSHA256 || n.PhysicalSpecSHA256 != m.PhysicalSpecSHA256 ||
 				n.RegistrationBindingSHA256 != m.RegistrationBindingSHA256 || n.AdmissionReceiptSHA256 != m.AdmissionReceiptSHA256 {
 				return false
 			}
-		} else if n.Profile == r.Identity.ToProfile {
+		case r.Identity.ToProfile:
 			a, ok := newNodes[n.NodeUID]
 			if !ok || a.Physical == nil || n.ProviderID != a.Physical.ProviderID || n.CapacityPolicyID != a.PolicyID.String() ||
 				n.IntentGeneration != a.Generation || n.FencingToken != a.FencingToken || n.RegistrationReceiptSHA256 != a.BirthSHA256 {
 				return false
 			}
-		} else {
+		default:
 			return false
 		}
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var errNativeProfileTransition = errors.New("Native profile transition unavailable")
+var errNativeProfileTransition = errors.New("native profile transition unavailable")
 
 // The feature has independent reader/writer processes and catalog tuples; it
 // cannot repin the ordinary pool/member cohort as a side effect of opting in.
