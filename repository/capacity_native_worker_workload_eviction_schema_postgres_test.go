@@ -227,8 +227,13 @@ func TestNativeWorkloadEvictionPostgresPodArbiterWaitUsesFinalClock(t *testing.T
 
 func TestNativeWorkloadEvictionPostgresDownRetainsEveryOwnerAndOriginal(t *testing.T) {
 	d := nativeWorkloadDDLFixture(t)
-	if err := goose.Down(d.db, "../db/migrations"); err == nil {
-		t.Fatal("schema125 discarded retained observation/owner history")
+	if err := goose.DownTo(d.db, "../db/migrations", 125); err != nil {
+		t.Fatal("empty profile-transition Down did not reach schema125", err)
+	}
+	err := goose.Down(d.db, "../db/migrations")
+	pg := nativeMemberDDLCode(t, err, "P0001")
+	if pg.Message != "workerless workload authority and original history cannot be discarded" {
+		t.Fatal("schema125 Down did not refuse at the workload history guard", pg.Message)
 	}
 	if version, err := goose.GetDBVersion(d.db); err != nil || version != 125 {
 		t.Fatal("failed Down changed the applied version", version, err)
