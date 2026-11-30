@@ -41,4 +41,3 @@ The producer and consumer must agree on their closed private wire. File identity
 
 - [ADR-0152](0152-consume-independently-verified-current-native-authority.md): derives installation authority from independently interpreted originals.
 - System counterpart: ADR-0394.
-
