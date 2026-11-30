@@ -167,8 +167,18 @@ func TestNativeProfileTransitionPostgresOverlapRetiresAdmittedOldCohortBeforeFin
 		var parentState, incumbentState string
 		readErr := f.db.QueryRowContext(inspect, `SELECT p.state,a.state FROM public.capacity_native_worker_profile_transitions p
  CROSS JOIN public.capacity_native_worker_attempts a WHERE p.id=$1 AND a.id=$2`, id, old.base.a.ID).Scan(&parentState, &incumbentState)
-		t.Fatalf("overlap chain: phase=%q parent=%q incumbent=%q replacements=%d provider=%d member=%d final_cas=%d: %v (state read: %v)",
-			result.Phase, parentState, incumbentState, children, old.runtime.providerCalls.Load(), old.runtime.memberCalls.Load(), f.sends, err, readErr)
+		var planState, networkState string
+		var networkClaimed bool
+		planErr := f.db.QueryRowContext(inspect, `SELECT m.state, COALESCE(n.state, ''),
+ (m.record->>'network_dispatch_started_at') IS NOT NULL
+ FROM public.capacity_native_worker_profile_children c
+ JOIN public.capacity_native_worker_member_plans m ON m.id=c.member_plan_id AND m.attempt_id=c.attempt_id
+ LEFT JOIN public.capacity_native_worker_network_permits n ON n.attempt_id=c.attempt_id AND n.action='remove'
+ WHERE c.transition_id=$1 AND c.kind='retirement' AND c.attempt_id=$2
+ ORDER BY n.revision DESC LIMIT 1`, id, old.base.a.ID).Scan(&planState, &networkState, &networkClaimed)
+		t.Fatalf("overlap chain: phase=%q parent=%q incumbent=%q replacements=%d provider=%d member=%d final_cas=%d: %v (state read: %v); member_states=%s; plan=%q network=%q network_claimed=%t network_calls=%d network_boundary=%s (plan read: %v)",
+			result.Phase, parentState, incumbentState, children, old.runtime.providerCalls.Load(), old.runtime.memberCalls.Load(), f.sends, err, readErr,
+			old.diagnostic(t), planState, networkState, networkClaimed, old.runtime.network.calls.Load(), old.runtime.network.removeBoundary(), planErr)
 	}
 	var oldState, planState string
 	if err = f.db.QueryRowContext(ctx, `SELECT a.state,m.state FROM public.capacity_native_worker_profile_children c
