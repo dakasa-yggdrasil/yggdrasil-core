@@ -281,8 +281,9 @@ func (s CapacityNativeWorkerPhaseStore) Issue(ctx context.Context, policy model.
 		c.PolicyID, c.IntentGeneration, c.FencingToken = policy.ID, authority.Generation, authority.FencingToken
 		c.PoolUID, c.Owner, c.Epoch = actual.PoolUID, p.Owner, actual.PoolEpoch
 		c.ExpiresAt = now.Add(time.Duration(b.MaxPermitSeconds) * time.Second)
-		if parent.LeaseExpiresAt.Before(c.ExpiresAt) {
-			c.ExpiresAt = *parent.LeaseExpiresAt
+		availability := s.Workers.currentAvailability(parent)
+		if availability.Before(c.ExpiresAt) {
+			c.ExpiresAt = availability
 		}
 		if action != "register" && actual.QualificationValidUntil.Before(c.ExpiresAt) {
 			c.ExpiresAt = actual.QualificationValidUntil
@@ -353,7 +354,11 @@ func (s CapacityNativeWorkerPhaseStore) Read(ctx context.Context, policy model.M
 	var out model.CapacityNativeWorkerPhasePermit
 	// Failure to refresh authority must not hide historical truth. It only
 	// removes redeemability; no mutation grant is obtained by this read.
-	authenticated, authErr := s.Workers.authenticate(ctx, policy)
+	preparedWorkers, authErr := s.Workers.profilePhaseRight(ctx, policy, id)
+	var authenticated CapacityNativeWorkerStore
+	if authErr == nil {
+		authenticated, authErr = preparedWorkers.authenticate(ctx, policy)
+	}
 	if authErr == nil {
 		s.Workers = authenticated
 	}
@@ -374,7 +379,11 @@ func (s CapacityNativeWorkerPhaseStore) Read(ctx context.Context, policy model.M
 
 func (s CapacityNativeWorkerPhaseStore) Redeem(ctx context.Context, policy model.Manifest, id uuid.UUID, caller model.CapacityNativeWorkerPhaseCaller) (model.CapacityNativeWorkerPhasePermit, error) {
 	var out model.CapacityNativeWorkerPhasePermit
-	authenticated, err := s.Workers.authenticate(ctx, policy)
+	preparedWorkers, err := s.Workers.profilePhaseRight(ctx, policy, id)
+	if err != nil {
+		return out, err
+	}
+	authenticated, err := preparedWorkers.authenticate(ctx, policy)
 	if err != nil {
 		return out, err
 	}

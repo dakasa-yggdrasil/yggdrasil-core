@@ -1372,3 +1372,189 @@ func TestNativeMemberInstallerOwnerEnrollmentAuthenticationRetainsDERUntilVerifi
 		t.Fatal("hash-repinned invalid signature passed the actual enrollment auth helper")
 	}
 }
+
+// Extend the signed CI data with distinct pre-existing inputs. Files, process
+// and CAS facts remain synthetic. The fixture's loopback TLS is actual; this
+// does not execute A/B/C, read a host token, or qualify a whole installation.
+func (f *nativeMemberOwnerFiveFixture) useExistingEnrollmentInputs() {
+	refs := &f.inventory.Enrollment
+	refs.ExistingInputs = &nativeMemberInstallerEnrollmentExistingInputs{Schema: nativeMemberEnrollmentExistingInputsSchema, ConfigurationBeforeSHA256: strings.Repeat("e", 64), AgentInputBefore: nativeMemberInstallerLocalFilePin{Path: "/etc/rancher/k3s/minimum-agent-password", SHA256: strings.Repeat("9", 64)}, ServerInputBefore: nativeMemberInstallerLocalFilePin{Path: "/etc/rancher/k3s/token", SHA256: strings.Repeat("d", 64)}}
+	policy := refs.ExistingInputs
+	identity := func(path string, inode uint64, sha, password, encoding, user string) nativeMemberOwnerEnrollmentInputFile {
+		return nativeMemberOwnerEnrollmentInputFile{Path: path, ResolvedPath: path, Device: 1, Inode: inode, Links: 1, UID: 0, Mode: 0600, Size: 80, ModifiedSeconds: f.coverage.StartedAt.Add(-time.Hour).Unix(), ChangedSeconds: f.coverage.StartedAt.Add(-time.Hour).Unix(), SHA256: sha, CredentialSHA256: password, Encoding: encoding, ObservedUser: user}
+	}
+	oldAgent := identity(policy.AgentInputBefore.Path, 10, policy.AgentInputBefore.SHA256, strings.Repeat("c", 64), "password_v1", "unspecified")
+	oldInput := identity(policy.ServerInputBefore.Path, 11, policy.ServerInputBefore.SHA256, strings.Repeat("d", 64), "k3s_secure_token_v1", "server")
+	oldOutput := identity(refs.ServerTokenFile, 12, strings.Repeat("d", 64), strings.Repeat("d", 64), "k3s_secure_token_v1", "server")
+	// Actual K3s startup rewrites the existing output inode. Model all four
+	// changed write timestamps while retaining its exact bytes and identity.
+	rewrittenOutput := oldOutput
+	rewrittenOutput.ModifiedSeconds++
+	rewrittenOutput.ModifiedNanoseconds = 123
+	rewrittenOutput.ChangedSeconds++
+	rewrittenOutput.ChangedNanoseconds = 456
+	newOutput := identity(refs.ServerTokenFile, 12, strings.Repeat("f", 64), strings.Repeat("f", 64), "k3s_secure_token_v1", "server")
+	newInput := identity(policy.ServerInputBefore.Path, 14, newOutput.SHA256, newOutput.CredentialSHA256, newOutput.Encoding, newOutput.ObservedUser)
+	for _, step := range []string{"server_prepare", "server_rotate"} {
+		set, id := f.steps[step], f.stepIDs[step]
+		var action nativeMemberOwnerEnrollmentStepOriginal
+		if nativeMemberOwnerDecode(set[id].raw, &action) != nil {
+			f.t.Fatal("invalid baseline enrollment action")
+		}
+		for _, suffix := range []string{"before", "after"} {
+			var process nativeMemberOwnerEnrollmentProcessOriginal
+			f.mutate(set, id+"-process-"+suffix, &process, func() { process.TokenFile = policy.ServerInputBefore.Path })
+			var coverage nativeMemberInstallerCoverageOriginal
+			f.mutate(set, id+"-coverage-"+suffix, &coverage, func() {
+				coverage.Effective.TokenFile = policy.ServerInputBefore.Path
+				if step == "server_prepare" && suffix == "before" {
+					coverage.Effective.AgentTokenFile = policy.AgentInputBefore.Path
+				}
+			})
+		}
+		proof := nativeMemberOwnerEnrollmentExistingInputsOriginal{Schema: nativeMemberEnrollmentExistingInputsKind, Scope: f.core.verifier.scope, SystemSourceCommit: f.descriptor.SystemSourceCommit, Step: step, HostMachineIDSHA256: f.inventory.HostMachineIDSHA256, StartedAt: action.StartedAt, CompletedAt: action.CompletedAt, InputPolicySHA256: nativeMemberEnrollmentInputsPolicySHA(*policy), ServerInputBefore: oldInput, ServerInputAfter: oldInput, ServerOutputBefore: oldOutput, ServerOutputAfter: oldOutput}
+		proof.ServerOutputAfter = rewrittenOutput
+		if step == "server_prepare" {
+			before, after := oldAgent, oldAgent
+			proof.LegacyAgentBefore, proof.LegacyAgentAfter = &before, &after
+		} else {
+			var command nativeMemberOwnerCommandOriginal
+			if nativeMemberOwnerDecode(set[action.CommandOriginalID].raw, &command) != nil {
+				f.t.Fatal("invalid baseline rotation command")
+			}
+			proof.ServerInputAfter, proof.ServerOutputAfter = newInput, newOutput
+			proof.ServerOutputBefore = rewrittenOutput
+			proof.ServerInputCASOriginalID = id + "-server-input-cas"
+			cas := nativeMemberOwnerEnrollmentFileOriginal{Schema: "native_placement_enrollment_file_original_v1", Scope: proof.Scope, SystemSourceCommit: proof.SystemSourceCommit, StartedAt: command.CompletedAt, CompletedAt: command.CompletedAt, Path: policy.ServerInputBefore.Path, BeforeSHA256: oldInput.SHA256, AfterSHA256: newOutput.SHA256, UID: 0, Mode: 0600, WriteExposed: true, DirectorySynced: true}
+			f.put(set, proof.ServerInputCASOriginalID, cas.Schema, cas)
+		}
+		f.put(set, id+"-existing-inputs", nativeMemberEnrollmentExistingInputsKind, nativeMemberEnrollmentInputsPrivateWire(proof))
+	}
+	f.coverage.Effective.TokenFile = policy.ServerInputBefore.Path
+	var coverage nativeMemberInstallerCoverageOriginal
+	f.mutate(f.leaves, "enrollment-current-coverage", &coverage, func() { coverage.Effective.TokenFile = policy.ServerInputBefore.Path })
+	var server nativeMemberOwnerTokenReadOriginal
+	if nativeMemberOwnerDecode(f.leaves["enrollment-current-token-server"].raw, &server) != nil {
+		f.t.Fatal("invalid current fixed server output")
+	}
+	server.File.Path = policy.ServerInputBefore.Path
+	f.put(f.leaves, "enrollment-current-token-server-input", server.Schema, server)
+	f.note(server.StartedAt, server.CompletedAt)
+}
+
+func TestNativeMemberInstallerOwnerFiveExistingInputsBindPostRotationCAS(t *testing.T) {
+	f := newNativeMemberOwnerFiveFixture(t)
+	f.useExistingEnrollmentInputs()
+	set, e := f.verify()
+	defer set.close()
+	if e != nil {
+		t.Fatal("complete signed existing-input vectors refused", e, "diagnostic stage:", f.failureStage())
+	}
+	if !set.exhausted() || !set.observedAt.Equal(f.observed) || !set.until.Equal(f.until) {
+		t.Fatal("new originals were unused or refreshed the original clocks")
+	}
+	// The production selector continues to interpret generated output as output;
+	// only the effective K3s input pin changes under the protected opt-in.
+	if nativeMemberInstallerCoveragePins(f.inventory).ServerTokenFile != f.inventory.Enrollment.ExistingInputs.ServerInputBefore.Path || f.inventory.Enrollment.ServerTokenFile != "/var/lib/rancher/k3s/server/token" {
+		t.Fatal("configured input relabeled generated output")
+	}
+	for _, fault := range []string{"missing-A-proof", "A-wrong-configuration-CAS", "A-output-inode-changed", "input-server-role", "C-output-inode-changed", "C-input-inode-preserved", "legacy-extra-proof", "borrowed-node-password", "input-output-alias", "missing-C-CAS", "C-CAS-before-command", "C-stale-input", "C-unjoined-output", "C-before-identity-drift", "CAS-in-pre-command-list", "missing-current-input", "stale-current-input", "missing-effective-input", "input-min-all-bound", "cross-scope-proof"} {
+		t.Run(fault, func(t *testing.T) {
+			x := f.clone(t)
+			aid, cid := x.stepIDs["server_prepare"], x.stepIDs["server_rotate"]
+			proofChange := func(step string, change func(*nativeMemberOwnerEnrollmentExistingInputsOriginal)) {
+				id := x.stepIDs[step] + "-existing-inputs"
+				p, e := nativeMemberDecodeEnrollmentInputs(x.steps[step][id].raw)
+				if e != nil {
+					t.Fatal("invalid signed existing-input baseline")
+				}
+				change(&p)
+				x.put(x.steps[step], id, nativeMemberEnrollmentExistingInputsKind, nativeMemberEnrollmentInputsPrivateWire(p))
+			}
+			switch fault {
+			case "missing-A-proof":
+				delete(x.steps["server_prepare"], aid+"-existing-inputs")
+			case "A-wrong-configuration-CAS":
+				var cas nativeMemberOwnerEnrollmentFileOriginal
+				x.mutate(x.steps["server_prepare"], aid+"-config-cas", &cas, func() { cas.BeforeSHA256 = strings.Repeat("0", 64) })
+			case "A-output-inode-changed":
+				proofChange("server_prepare", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) { p.ServerOutputAfter.Inode = 99 })
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) { p.ServerOutputBefore.Inode = 99 })
+			case "input-server-role":
+				proofChange("server_prepare", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.ServerInputBefore.ObservedUser = "node"
+					p.ServerInputAfter = p.ServerInputBefore
+				})
+			case "C-output-inode-changed":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) { p.ServerOutputAfter.Inode = 99 })
+			case "C-input-inode-preserved":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.ServerInputAfter.Device = p.ServerInputBefore.Device
+					p.ServerInputAfter.Inode = p.ServerInputBefore.Inode
+				})
+			case "legacy-extra-proof":
+				x.inventory.Enrollment.ExistingInputs = nil
+			case "borrowed-node-password":
+				proofChange("server_prepare", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.LegacyAgentBefore.CredentialSHA256 = strings.Repeat("b", 64)
+					p.LegacyAgentAfter.CredentialSHA256 = p.LegacyAgentBefore.CredentialSHA256
+				})
+			case "input-output-alias":
+				proofChange("server_prepare", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.ServerInputBefore.Inode = p.ServerOutputBefore.Inode
+					p.ServerInputAfter = p.ServerInputBefore
+				})
+			case "missing-C-CAS":
+				delete(x.steps["server_rotate"], cid+"-server-input-cas")
+			case "C-CAS-before-command":
+				var action nativeMemberOwnerEnrollmentStepOriginal
+				var command nativeMemberOwnerCommandOriginal
+				if nativeMemberOwnerDecode(x.steps["server_rotate"][cid].raw, &action) != nil || nativeMemberOwnerDecode(x.steps["server_rotate"][action.CommandOriginalID].raw, &command) != nil {
+					t.Fatal("invalid rotation action/command baseline")
+				}
+				var cas nativeMemberOwnerEnrollmentFileOriginal
+				x.mutate(x.steps["server_rotate"], cid+"-server-input-cas", &cas, func() { cas.StartedAt = command.StartedAt.Add(-time.Nanosecond); cas.CompletedAt = cas.StartedAt })
+			case "C-stale-input":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.ServerInputAfter.SHA256 = p.ServerInputBefore.SHA256
+					p.ServerInputAfter.CredentialSHA256 = p.ServerInputBefore.CredentialSHA256
+				})
+			case "C-unjoined-output":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.ServerOutputAfter.SHA256 = strings.Repeat("a", 64)
+					p.ServerInputAfter.SHA256 = p.ServerOutputAfter.SHA256
+				})
+				var cas nativeMemberOwnerEnrollmentFileOriginal
+				x.mutate(x.steps["server_rotate"], cid+"-server-input-cas", &cas, func() { cas.AfterSHA256 = strings.Repeat("a", 64) })
+			case "C-before-identity-drift":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) { p.ServerInputBefore.Inode++ })
+			case "CAS-in-pre-command-list":
+				var action nativeMemberOwnerEnrollmentStepOriginal
+				x.mutate(x.steps["server_rotate"], cid, &action, func() { action.FileCASOriginalIDs = append(action.FileCASOriginalIDs, cid+"-server-input-cas") })
+			case "missing-current-input":
+				delete(x.leaves, "enrollment-current-token-server-input")
+			case "stale-current-input":
+				var input nativeMemberOwnerTokenReadOriginal
+				x.mutate(x.leaves, "enrollment-current-token-server-input", &input, func() { input.File.SHA256 = strings.Repeat("d", 64); input.File.CredentialSHA256 = input.File.SHA256 })
+			case "missing-effective-input":
+				var coverage nativeMemberInstallerCoverageOriginal
+				x.mutate(x.leaves, "enrollment-current-coverage", &coverage, func() { coverage.Effective.TokenFile = "" })
+				x.coverage.Effective.TokenFile = ""
+			case "input-min-all-bound":
+				var input nativeMemberOwnerTokenReadOriginal
+				x.mutate(x.leaves, "enrollment-current-token-server-input", &input, func() { input.StartedAt = x.until.Add(-30*time.Second - time.Nanosecond) })
+			case "cross-scope-proof":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.SystemSourceCommit = strings.Repeat("0", 40)
+				})
+			}
+			// verify signs every changed nested receipt and the complete outer index;
+			// stale signatures are never the reason for these expected refusals.
+			out, err := x.verify()
+			defer out.close()
+			if err == nil {
+				t.Fatal("coherently signed existing-input fault accepted")
+			}
+		})
+	}
+}

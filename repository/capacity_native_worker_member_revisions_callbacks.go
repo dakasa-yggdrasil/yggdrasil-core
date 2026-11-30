@@ -123,7 +123,20 @@ func nativeMemberIssueRevision(c *model.CapacityNativeWorkerMemberContext, q nat
 		return e
 	}
 	c.WorkloadRevision = seal
-	return nil
+	if c.Action == "evict_pod" {
+		_, approval, e := nativeMemberRevisionApproval(cut.revisions, hash, false, now)
+		if e != nil {
+			return e
+		}
+		if current, present := cut.revisions.Workloads[approval.Identity.ContractID]; present && approval.Identity.PodContract.ZeroIdle && current.DesiredReplicas == 0 {
+			proof, e := nativeMemberWorkloadDownProof(current, approval.Identity.PodContract)
+			if e != nil {
+				return e
+			}
+			c.WorkloadDownProof = &proof
+		}
+	}
+	return nativeMemberRevisionContextAt(*c, cut.revisions, now)
 }
 
 // The original seal references retained immutable approval bytes, not whatever

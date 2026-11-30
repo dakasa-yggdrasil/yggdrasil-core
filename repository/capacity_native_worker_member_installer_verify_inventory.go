@@ -50,14 +50,15 @@ type nativeMemberInstallerEtcdTLS struct {
 	KeyFile                 string `json:"key_file"`
 }
 type nativeMemberInstallerEnrollmentRefs struct {
-	OwnerJournalRoot           string                                    `json:"owner_journal_root"`
-	OwnerJournalPublicKey      string                                    `json:"owner_journal_public_key"`
-	Mode                       string                                    `json:"mode"`
-	ServerTokenFile            string                                    `json:"server_token_file"`
-	AgentTokenFile             string                                    `json:"agent_token_file"`
-	AgentCredentialConsumerIDs []string                                  `json:"agent_credential_consumer_ids"`
-	Agents                     []nativeMemberInstallerAgentEnrollmentRef `json:"agents"`
-	OwnerRefresh               nativeMemberInstallerLocalFilePin         `json:"owner_refresh"`
+	OwnerJournalRoot           string                                         `json:"owner_journal_root"`
+	OwnerJournalPublicKey      string                                         `json:"owner_journal_public_key"`
+	Mode                       string                                         `json:"mode"`
+	ServerTokenFile            string                                         `json:"server_token_file"`
+	AgentTokenFile             string                                         `json:"agent_token_file"`
+	AgentCredentialConsumerIDs []string                                       `json:"agent_credential_consumer_ids"`
+	Agents                     []nativeMemberInstallerAgentEnrollmentRef      `json:"agents"`
+	OwnerRefresh               nativeMemberInstallerLocalFilePin              `json:"owner_refresh"`
+	ExistingInputs             *nativeMemberInstallerEnrollmentExistingInputs `json:"existing_inputs,omitempty"`
 }
 
 type nativeMemberInstallerAgentEnrollmentRef struct {
@@ -125,12 +126,10 @@ func (nativeMemberInstallerOwnerSecretReader) Format(s fmt.State, _ rune) {
 // opens no System path and establishes no observed producer, token or roster.
 func nativeMemberInstallerVerifyInventory(raw []byte, c nativeMemberInstallerContracts) (nativeMemberInstallerSingletonInventory, error) {
 	var zero nativeMemberInstallerSingletonInventory
-	type wire nativeMemberInstallerSingletonInventory
-	var decoded wire
-	if len(raw) > nativeMemberCustodyMaxOriginalBytes || nativeMemberRawSHA(raw) != c.backends.InventorySHA256 || nativeMemberInstallerContractJSONBound(raw, &decoded, nativeMemberCustodyMaxOriginalBytes) != nil {
+	v, err := nativeMemberInstallerDecodeInventoryInputs(raw)
+	if err != nil || nativeMemberRawSHA(raw) != c.backends.InventorySHA256 {
 		return zero, errNativeMember
 	}
-	v := nativeMemberInstallerSingletonInventory(decoded)
 	if v.Schema != "native_placement_singleton_inventory_v2" || len(c.backends.Items) != 1 || !nativeMemberCustodySHA(v.HostMachineIDSHA256) || len(validation.IsDNS1123Subdomain(v.ServerNodeName)) != 0 || !nativeMemberRevisionUUID(v.ServerNodeUID) || !nativeMemberInstallerPath(v.K3sConfigurationFile) || !nativeMemberCustodySHA(v.K3sConfigurationSHA256) || !nativeMemberInstallerFilePins(v.ConfigurationDropIns) || !nativeMemberInstallerFilePins(v.UnitDropIns) || !nativeMemberInstallerFilePins(v.EnvironmentFiles) || v.UnitFragment.Path != "/etc/systemd/system/k3s.service" || !nativeMemberCustodySHA(v.UnitFragment.SHA256) || v.MembershipMode != "embedded_etcd" || len(v.APIOrigins) != 1 || v.APIOrigins[0] != c.backends.Items[0].Origin || v.CredentialConsumers == nil || len(v.CredentialConsumers) < 1 || len(v.CredentialConsumers) > 64 {
 		return zero, errNativeMember
 	}
@@ -148,7 +147,7 @@ func nativeMemberInstallerVerifyInventory(raw []byte, c nativeMemberInstallerCon
 		return zero, errNativeMember
 	}
 	e := v.Enrollment
-	if e.OwnerJournalRoot != c.legacy.OwnerJournalRoot || e.OwnerJournalPublicKey != c.legacy.OwnerJournalPublicKey || e.Mode != "dedicated_agent_token_v1" || !nativeMemberInstallerPath(e.ServerTokenFile) || !nativeMemberInstallerPath(e.AgentTokenFile) || e.ServerTokenFile == e.AgentTokenFile || !nativeMemberInstallerOrdered(e.AgentCredentialConsumerIDs, true) || e.Agents == nil || len(e.Agents) != len(e.AgentCredentialConsumerIDs) || !nativeMemberInstallerPath(e.OwnerRefresh.Path) || !nativeMemberCustodySHA(e.OwnerRefresh.SHA256) {
+	if !nativeMemberInstallerEnrollmentInputsValid(e) || e.OwnerJournalRoot != c.legacy.OwnerJournalRoot || e.OwnerJournalPublicKey != c.legacy.OwnerJournalPublicKey || e.Mode != "dedicated_agent_token_v1" || !nativeMemberInstallerPath(e.ServerTokenFile) || !nativeMemberInstallerPath(e.AgentTokenFile) || e.ServerTokenFile == e.AgentTokenFile || !nativeMemberInstallerOrdered(e.AgentCredentialConsumerIDs, true) || e.Agents == nil || len(e.Agents) != len(e.AgentCredentialConsumerIDs) || !nativeMemberInstallerPath(e.OwnerRefresh.Path) || !nativeMemberCustodySHA(e.OwnerRefresh.SHA256) {
 		return zero, errNativeMember
 	}
 	proofKeys := map[string]bool{e.OwnerJournalPublicKey: true}
@@ -186,12 +185,11 @@ func nativeMemberInstallerVerifyInventory(raw []byte, c nativeMemberInstallerCon
 }
 
 func nativeMemberInstallerCoveragePins(v nativeMemberInstallerSingletonInventory) nativeMemberInstallerCoverageExpected {
-	return nativeMemberInstallerCoverageExpected{MachineSHA256: v.HostMachineIDSHA256, ConfigurationFile: nativeMemberInstallerLocalFilePin{Path: v.K3sConfigurationFile, SHA256: v.K3sConfigurationSHA256}, ConfigurationDropIns: v.ConfigurationDropIns, UnitFragment: v.UnitFragment, UnitDropIns: v.UnitDropIns, EnvironmentFiles: v.EnvironmentFiles, ServerTokenFile: v.Enrollment.ServerTokenFile, AgentTokenFile: v.Enrollment.AgentTokenFile}
+	return nativeMemberInstallerCoverageExpected{MachineSHA256: v.HostMachineIDSHA256, ConfigurationFile: nativeMemberInstallerLocalFilePin{Path: v.K3sConfigurationFile, SHA256: v.K3sConfigurationSHA256}, ConfigurationDropIns: v.ConfigurationDropIns, UnitFragment: v.UnitFragment, UnitDropIns: v.UnitDropIns, EnvironmentFiles: v.EnvironmentFiles, ServerTokenFile: nativeMemberInstallerEnrollmentServerInputPath(v.Enrollment), AgentTokenFile: v.Enrollment.AgentTokenFile}
 }
 
 // Explicit private serialization is used only for semantic comparisons/tests;
 // ordinary JSON cannot release the protected references.
 func (v nativeMemberInstallerSingletonInventory) marshalPrivateJSON() ([]byte, error) {
-	type wire nativeMemberInstallerSingletonInventory
-	return json.Marshal(wire(v))
+	return json.Marshal(nativeMemberInstallerInventoryInputsWire(v))
 }

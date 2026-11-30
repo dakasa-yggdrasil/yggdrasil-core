@@ -13,14 +13,14 @@ import (
 
 // No input carries prices, adapter choices, registry identity or worker count.
 // Only fixed source binding names are dispatched to protected collectors.
-func executeCapacityNativeWorkerBoundStep(ctx context.Context, conn *amqp.Connection, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, workflow model.Manifest, result model.WorkflowRunStepResult, read func(model.CapacityObservationAdapterBinding, string, map[string]any, any) (string, error), fail func(...error) model.WorkflowRunStepResult) model.WorkflowRunStepResult {
+func executeCapacityNativeWorkerBoundStep(ctx context.Context, conn *amqp.Connection, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, workflow model.Manifest, result model.WorkflowRunStepResult, read func(model.CapacityObservationAdapterBinding, string, map[string]any, any) (string, error), fail func(...error) model.WorkflowRunStepResult, contextReads ...capacityNativeWorkerContextRead) model.WorkflowRunStepResult {
 	if p.NativeWorkerPoolBinding == nil || p.MarketBinding == nil {
 		// Worker execution requires the separate fenced market/provider lifecycle.
 		// The legacy HPA executor never receives this new unit or authority.
 		return fail()
 	}
 	if result.Operation == "capacity.execute_bound" || result.Operation == "capacity.admit_bound" {
-		return executeCapacityNativeWorkerExecution(ctx, conn, db, policy, p, workflow, result, read, fail)
+		return executeCapacityNativeWorkerExecution(ctx, conn, db, policy, p, workflow, result, read, fail, contextReads...)
 	}
 	observer := func(callCtx context.Context, actual model.Manifest) (*model.CapacityMarketAssessment, *model.CapacityNativeWorkerPoolObservation, error) {
 		if actual.ID != policy.ID || actual.Checksum != policy.Checksum || callCtx.Err() != nil {
@@ -134,10 +134,21 @@ func observeCapacityWorkerMarket(p model.CapacityPolicySpec, read func(model.Cap
 	if _, err = capacity.NativeWorkerPoolSnapshot(p, &pool, now); err != nil {
 		return nil, nil, err
 	}
+	market, err := observeCapacityComputeOffers(p, read, now)
+	return &pool, market, err
+}
+
+// Shared fixed read-only collectors, without pretending a mixed transition
+// pool is an ordinary allocation snapshot. The original caller above retains
+// its strict pool read/validation and the same request order.
+func observeCapacityComputeOffers(p model.CapacityPolicySpec, read func(model.CapacityObservationAdapterBinding, string, map[string]any, any) (string, error), now time.Time) (*model.CapacityMarketAssessment, error) {
+	if p.MarketBinding == nil || read == nil {
+		return nil, errCapacityBoundAssessment
+	}
 	market := &model.CapacityMarketAssessment{Schema: capacity.CapacityMarketMode, Currency: p.Currency, HorizonSeconds: p.MarketBinding.HorizonSeconds, ObservedAt: now, ValidUntil: now.Add(time.Duration(p.MarketBinding.MaxQuoteAgeSeconds) * time.Second), Profiles: []model.CapacityMarketProfileQuote{}, Unavailable: []model.CapacityMarketUnavailableProfile{}}
 	for _, binding := range p.MarketBinding.Profiles {
 		var quote model.CapacityMarketProfileQuote
-		status, err = read(marketObservationAdapter(binding.Adapter), capacity.ObserveComputeOffer, map[string]any{"binding_name": binding.Profile}, &quote)
+		status, err := read(marketObservationAdapter(binding.Adapter), capacity.ObserveComputeOffer, map[string]any{"binding_name": binding.Profile}, &quote)
 		if err != nil || status != "observed" || quote.Adapter != binding.Adapter || quote.Profile != binding.Profile || quote.Currency != p.Currency {
 			reason := "collector_contract_refused"
 			if err != nil {
@@ -148,5 +159,5 @@ func observeCapacityWorkerMarket(p model.CapacityPolicySpec, read func(model.Cap
 		}
 		market.Profiles = append(market.Profiles, quote)
 	}
-	return &pool, market, nil
+	return market, nil
 }

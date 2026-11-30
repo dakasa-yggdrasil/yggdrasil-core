@@ -70,6 +70,9 @@ func (st *nativeMemberStoreState) parentCurrentTx(ctx context.Context, tx *sql.T
 		return errNativeMember
 	}
 	if kind == "retirement" {
+		if admitted, e := st.admittedPlanCurrentTx(ctx, tx, p, a, now); admitted || e != nil {
+			return e
+		}
 		if st.abort == nil {
 			return ErrCapacityDisabled
 		}
@@ -133,7 +136,8 @@ func (s *CapacityNativeWorkerMemberStore) Seed(ctx context.Context, attemptID uu
 		if e != nil {
 			return e
 		}
-		// Admitted drain/provider retirement is deliberately not implemented.
+		// This legacy seed keeps the pre-admission family. Admitted retirement
+		// begins only through the separately claimed down/dispatch owner.
 		if kind == "retirement" && mode != "never_admitted" || kind == "placement" && mode != "admitted" {
 			return ErrCapacityDisabled
 		}
@@ -194,6 +198,12 @@ func (s *CapacityNativeWorkerMemberStore) Seed(ctx context.Context, attemptID uu
 		if deadline, ok := ctx.Deadline(); ok {
 			end = nativeMemberMin(end, deadline)
 		}
+		if kind == "placement" {
+			end, e = st.profilePlacementCapTx(ctx, tx, actual, receipt, end)
+			if e != nil {
+				return e
+			}
+		}
 		if !end.After(now) {
 			return errNativeMember
 		}
@@ -227,6 +237,9 @@ func (s *CapacityNativeWorkerMemberStore) Seed(ctx context.Context, attemptID uu
 // Pending Pod reads do not settle old Bind exposure. This cross-Attempt query
 // complements the SQL realm+PodUID uniqueness even when another Node is chosen.
 func nativeMemberBindFreeTx(ctx context.Context, tx *sql.Tx, p model.CapacityPolicySpec, podUID string) error {
+	if e := nativeWorkloadEvictionBindFreeTx(ctx, tx, p.NativeWorkerPoolBinding.RealmUID, podUID); e != nil {
+		return e
+	}
 	var blocked bool
 	e := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM public.capacity_native_worker_member_permits WHERE action='bind_pod' AND subject_uid=$1 AND context->>'realm_uid'=$2 AND state NOT IN('preparing','no_effect','observed','member_absent'))`, podUID, p.NativeWorkerPoolBinding.RealmUID).Scan(&blocked)
 	if e != nil {
@@ -279,6 +292,14 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		return out, errNativeMember
 	}
 	facts := qualified.facts
+	planID, e := nativeMemberUUID(seed.Context.PlanID)
+	if e != nil {
+		return out, e
+	}
+	evidence, evidenceEnd, e := st.admittedEvidenceFor(ctx, planID, qualified)
+	if e != nil {
+		return out, e
+	}
 	st, e = s.acquire()
 	if e != nil {
 		return out, e
@@ -302,6 +323,9 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		if e = st.parentCurrentTx(ctx, tx, p, actual, plan.Identity.Kind, now); e != nil {
 			return e
 		}
+		if e = st.profileRetirementChildCurrentTx(ctx, tx, actual, plan, *current, now); e != nil {
+			return e
+		}
 		mode, receipt, e := nativeMemberModeTx(ctx, tx, actual)
 		if e != nil || mode != plan.Identity.Mode || receipt != current.Context.AdmissionReceiptSHA256 {
 			return errNativeMember
@@ -311,10 +335,34 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 				return e
 			}
 		}
+		if current.Context.Action == "evict_pod" {
+			if e = nativeWorkloadEvictionBindFreeTx(ctx, tx, current.Context.RealmUID, current.Context.Pod.UID); e != nil {
+				return e
+			}
+		}
+		var issueProfileClaim *model.CapacityNativeWorkerProfileTransitionClaim
+		if plan.Identity.ProfileParent != nil {
+			captured, _, err := st.profileRetirementParentCurrentTx(ctx, tx, actual, plan, now)
+			if err != nil {
+				return err
+			}
+			issueProfileClaim = &captured
+		}
 		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil {
 			return e
 		}
-		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, current.Context.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified)); e != nil {
+		if evidence != nil {
+			checkedEnd, err := st.admittedEvidenceTx(ctx, tx, p, actual, plan, evidence, qualified, now)
+			if err != nil {
+				return err
+			}
+			evidenceEnd = nativeMemberMin(evidenceEnd, checkedEnd)
+		}
+		caps := []time.Time{current.Context.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified)}
+		if evidence != nil {
+			caps = append(caps, evidenceEnd)
+		}
+		if now, e = st.currentCutTx(ctx, tx, p, actual, qualified.cut, caps...); e != nil {
 			return e
 		}
 		if e = st.currentFactsValidAt(p, actual, current.Context, qualified, true, false, now); e != nil {
@@ -347,8 +395,15 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 			c.RegistrySHA256 = facts.Observation.Inventory.Phase.Registry.AnnotationSHA256
 		}
 		c.NotAfter = nativeMemberMin(c.NotAfter, nativeMemberCurrentFactsEnd(p, actual, qualified))
+		if evidence != nil {
+			c.NotAfter = nativeMemberMin(c.NotAfter, evidenceEnd)
+		}
 		if plan.Identity.Kind == "placement" {
 			c.NotAfter = nativeMemberMin(c.NotAfter, plan.Identity.ParentNotAfter)
+			c.NotAfter, e = st.profilePlacementCapTx(ctx, tx, actual, receipt, c.NotAfter)
+			if e != nil {
+				return e
+			}
 		}
 		if c.Action == "bind_pod" {
 			c.UsefulCapacityEvidenceSHA256 = nativeMemberDigest(facts.Observation.Inventory.Phase)
@@ -359,7 +414,12 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		if !c.NotAfter.After(now) || capacity.NativeWorkerMemberContextValid(p, actual, c, now, false) != nil {
 			return errNativeMember
 		}
-		issued := nativeMemberRecord{Context: c, State: "issued", Revision: 1, SeedID: seedID, Facts: &facts}
+		issued := nativeMemberRecord{Context: c, State: "issued", Revision: 1, SeedID: seedID, Facts: &facts, RetirementEvidence: evidence}
+		// This is a NEW issued UUID, not renewal of the old read seed. Its
+		// deadline remains capped by that immutable seed; only its private
+		// controller capture records the actual current claim at this issue.
+		issued.ProfileClaim = issueProfileClaim
+		st.receivingJoined.Store(false)
 		if e = nativeMemberWriteTx(ctx, tx, st.policy, issued, true, now); e != nil {
 			return e
 		}

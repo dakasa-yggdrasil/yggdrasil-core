@@ -65,7 +65,11 @@ func nativeMemberModeTx(ctx context.Context, tx *sql.Tx, a model.CapacityNativeW
 // and probe sends remain an in-flight fence regardless of elapsed time. Probe
 // cleanup/delete/receive continue through their original separate owned ports.
 func nativeMemberRetirementFenceTx(ctx context.Context, tx *sql.Tx, p model.Manifest, a model.CapacityNativeWorkerAttempt, now time.Time) error {
-	if e := abortFenceAdmissionTx(ctx, tx, a, now); e != nil {
+	if a.State == "admitted" || a.State == "draining" {
+		if e := nativeMemberAdmittedPhaseFenceTx(ctx, tx, a, now); e != nil {
+			return e
+		}
+	} else if e := abortFenceAdmissionTx(ctx, tx, a, now); e != nil {
 		return e
 	}
 	rows, e := tx.QueryContext(ctx, `SELECT CASE WHEN octet_length(record::text)<=8388608 THEN record END FROM public.capacity_native_worker_member_permits WHERE attempt_id=$1 AND action='bind_pod' AND state NOT IN('preparing','no_effect','observed','member_absent') ORDER BY id FOR UPDATE`, a.ID)
@@ -80,7 +84,7 @@ func nativeMemberRetirementFenceTx(ctx context.Context, tx *sql.Tx, p model.Mani
 			rows.Close()
 			return errNativeMember
 		}
-		if r.State != "issued" || r.Original != nil || r.SettlementTokenSHA256 != "" {
+		if r.State != "issued" || r.Original != nil || r.SettlementTokenSHA256 != "" || (a.State == "admitted" || a.State == "draining") && r.DispatchStartedAt != nil {
 			rows.Close()
 			return ErrCapacityConflict
 		}

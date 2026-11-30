@@ -1,10 +1,396 @@
 # Documentation freshness
 
-verified_at_commit: 3d57cf78a1ed3a4a5b69a7b1af45d5cf82352a08
-verified_diff_sha256: 8bbe3a6bf13a3946a837d18b4f3301bb6b02dc2563e6d83dd97e57b10510c49e
+verified_at_commit: 8eec7ef64ce588ee80f9fee34f1603c336b8c795
+verified_diff_sha256: 2f26d9097e1a398094e3c1705bb71f1da2756b6da672be186f86d35d3619b77d
 reconciler_schema: 1
 
-Current packaging review: the existing protected local Native installation
+This candidate composes admitted-worker retirement and workerless eviction with
+the optional provider profile transition. That transition retains original
+authority and the current owner separately, keeps admitted incumbents eligible
+until per-worker retirement, and requires useful replacement capacity and a
+fresh final inventory before promotion. ADRs 0154 through 0159 describe the
+separate scopes of retirement, eviction, profile transition, artifact credential
+renewal, explicit credential initialization and enrollment input custody.
+
+The schema 126 CI checks retain the earlier migration guards on PostgreSQL 16
+and 17. Dedicated controls exercise profile custody, the current claim, empty
+and overlap transitions, and incumbent placement. The original CI8 failure is
+preserved. Its causal fixture now starts the original provider deadline at the
+provider boundary after the real prephase effects.
+
+The service-contract census was regenerated from the composed source, covering
+1,155 production source files. The contract binds the fixed private profile
+callbacks, the protected outbound SDK paths and the separate local credential
+initialization command. Documentation, ADR links and evidence hashes were
+reviewed against the composed code.
+
+The installed CLI generated the source plan, machine context and repository
+summary. Its SHA256 is
+`d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7`.
+Tests and analysis are required in GitHub Actions. The source review does not
+qualify a production rollout, provider capacity or workload throughput.
+
+The first candidate CI exposed nine analysis findings, a TLS request rejected
+before reaching the STS test server, and profile PostgreSQL fixtures that
+carried incomplete integration type definitions, zero quota use with an
+admitted incumbent, and the wrong namespace for the synthetic registry realm.
+This candidate accepts the STS SDK's literal root path under the existing
+fixed TLS origin, uses admitted fixture usage and valid catalog identities,
+and keeps all original timing and authorization assertions. Prior failures are
+retained. The corrected head must pass CI.
+
+The second candidate stopped in the dedicated profile lane on PostgreSQL 16
+and 17. On each major, eleven controls refused parent creation before the
+intended assertions, and one history control showed a fractional claim being
+counted as its rounded integer. The corrected fixture samples its clock after
+the actual observation and records an invocation return before testing
+takeover. The history join compares canonical JSONB text, identically in Core
+and the protected-platform mirror.
+
+Schema 126 also disambiguates the admitted network plan alias so the legacy
+retirement path can issue its permit. Its Member guard preserves ordinary
+stock-scheduler placement for the exact serving incumbent before its
+retirement admission. A PostgreSQL case covers issue and redemption within
+that original deadline. The complete census still covers 1,155 product source
+files, and all 30 service evidence pins match. Earlier CI outputs are retained
+with their original cut. Tests and analysis for these changes run in GitHub
+Actions.
+
+The next PostgreSQL 16 and 17 runs reached creation redemption and admitted
+retirement. The empty-pool fixtures now use the existing synthetic current
+allocator-fence producer through the normal redemption path. The admitted
+retirement guard joins the original planner preparation and the current
+controller claim in their respective domains. The overlap case records a
+first controller claim whose counters are below the original planner
+generation and fence. Schema 126 retains its original Down section.
+
+Both PostgreSQL versions then passed the pool-empty flow, placement and
+the lost-original refusal. The complete overlap success case reached the
+last retirement operations, but exhausted its 20-second test context.
+That case now uses a one-minute test context under the existing 90-second
+dispatch lease. All effect counts and closure assertions remain required.
+
+PostgreSQL 16 completed the overlap case in that bounded context. The
+PostgreSQL 17 incumbent reached its final Member operation but stayed in
+the draining state. The CI fixture now records only redacted Member and
+network state on failure to identify which settlement gate refused progress.
+
+Network removal now retains the earliest qualified permit cutoff rounded
+down to PostgreSQL microseconds in both the immutable JSON and the indexed
+deadline. The admitted retirement fixture exercises a caller cutoff with a
+fractional microsecond and compares the persisted forms after the real chain.
+
+## Prior CI and source reviews
+
+CI7 completed all 56 checks with 54 successes, one aggregate PostgreSQL
+package failure and one expected publisher skip. All published originals are
+retained: 56 API-digest/size-verified ZIPs, 54 complete job logs, the skipped
+publisher response and the external CodeQL summary with zero annotations.
+Unit131 and ownership2 passed. Member PostgreSQL matrices recorded 203 root
+executions and 202 passes; the final PG16 control was incomplete when its
+package alarm fired. No pass is inferred for that unfinished control.
+
+The complete retirement chain passed both terminal-Pod cases on PG16 and PG17.
+All three new network issue controls also passed on both majors. The real
+KinD controls passed 147 named cases and installed controls passed 44 matrix
+executions. Their existing private deadlines and effect/custody criteria are
+unchanged; previous failed originals remain failed.
+
+The 35-root PG16 repository package started its final bounded original-right
+control after 280.287 seconds, leaving 19.776 seconds before the old five-minute
+package alarm. The same control completed in 22.74 seconds on CI6 PG16 and
+22.36 seconds on CI7 PG17. Its original 35-second context and intentional
+sleep-to-original-deadline/advisory-lock barrier remained active at the alarm.
+The newly added three-case network root completed in 40.62 seconds on PG16.
+This is measured aggregate work exceeding the package budget, not a new
+operation timeout or an extension of an original right.
+
+Only the existing PostgreSQL go-test package watchdog changes from five to
+seven minutes. The actual job ceiling remains 15 minutes; unit/ownership
+watchdogs, all 20/2/4/35-second private limits, every root, selector, race/count,
+positive chain and negative clock assertion remain exact. There is no split,
+dropped case, retry, cancellation, product, SQL, ABI or runtime change.
+
+The independent one-path causal Source peer closed before publication. All
+1101 production Source facts, interface counts and 29 service evidence pins
+remain unchanged. The 138-row ADR index and Proposed ADR-0154/0155 remain fresh.
+The exact selection remains 131 unit, 35 PostgreSQL roots per major and 2 ownership roots: 168 distinct
+and 203 matrix executions intended for CI8, not passes.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the schema-one five-target Source plan and ai all
+outputs with ten actual input hashes and dirty=true provenance. Source/head
+plans must retain the same source-diff digest. All normal CI8 gates remain
+required. No local test/build/compiler/analyzer/SQL or runtime effect occurred.
+Synthetic external facts do not qualify live adoption, SDK E2E or capacity.
+
+## CI6 causal review (historical)
+
+CI6 completed all 56 checks with 53 successes, 2 failures and 1 expected
+publisher skip. All 131 unit and 2 ownership roots passed. Each PostgreSQL
+16/17 matrix ran 34 roots with 33 passes and one admitted retirement failure.
+The real KinD controls passed all 147 named cases, installed controls passed
+44 matrix executions, and MissingOriginal passed on both PostgreSQL majors.
+All published originals and previous failed results remain retained.
+
+The remaining admitted chain reached the one provider send and four observed
+Member effects, including registry retirement, before the network removal held.
+The issuer retained a network expiry later than its authenticated current facts
+and original caller. The unchanged redeem guard correctly rejected that mismatch.
+
+Admitted network removal now obtains its protected current cut outside the policy
+transaction. The immutable grant retains the minimum of the original caller,
+live shrink parent, configured network cap and the same private current facts.
+Under existing locks the selected policy, command and signed revision identities
+are checked, then the final database clock and an encrypted network_issue seal
+precede grant insertion. The observed registry child's original context remains
+unchanged; its old deadline is not a perpetual cleanup cap. Legacy issue and all
+redeem, one-send, original custody, absence and settlement predicates remain intact.
+
+The existing positive fixture retains the actual remove load/redeem/receive
+boundary and verifies the immutable original grant's caller cap. One new real
+PostgreSQL root exercises an expired private cut after an actual manifest lock
+wait, a caller without a deadline, and cancellation after the actual lock wait.
+Each requires zero remove grants/seals/new network effects. Invalid original
+callers cannot obtain a replacement grant. Existing 20-second positive, 2-second
+clock adversary and 4-second MissingOriginal budgets are unchanged.
+
+The independent three-path Source peer closed before publication. The textual
+census retains 1101 production paths with 1099 unchanged facts and only two
+production hashes changed. All interface counts and 29 service evidence pins
+align. The 138-row ADR index and Proposed 0154/0155 need no new decision.
+The existing selector now includes 131 unit, 35 PostgreSQL roots per 16/17 and
+2 ownership roots: 168 distinct and 203 matrix executions intended, not passes.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the schema-one five-target Source plan and ai all
+outputs, retaining ten actual input hashes and dirty=true provenance.
+Source/head plans must retain the same source-diff digest. Every normal CI7
+gate remains required. No local tests, build/compiler, analyzer, SQL or runtime
+effect occurred. Synthetic external facts do not qualify live adoption/capacity.
+
+## CI5 causal review (historical)
+
+CI5 completed all 56 checks with 52 successes, 3 failures and 1 expected
+publisher skip. All 131 unit and 2 ownership roots passed. PostgreSQL 16 ran
+34 roots with 32 passes; PostgreSQL 17 ran 34 with 33 passes. Installed controls
+completed 44 matrix executions with 44 passes. All published originals are
+retained, including the real KinD bind failure and the two downstream reports
+that were never created. No failed result is reclassified.
+
+The two admitted Member context constructors normalize the selected original
+deadline to UTC without changing its instant or cap. This preserves the strict
+UTC proof and SDK wire predicates. The fixture checks the actual serialized
+context before each existing Member send. The original missing-provider error,
+immediate caller context state and original deadline are retained at the same
+existing failure assertion; its cause remains unproved and no timeout or expected
+provider count changes.
+
+Both actual SDK child launchers now bind their own ephemeral listeners. Listener
+discovery intersects the live child's file-descriptor socket inodes with LISTEN
+entries, then requires its real successful Describe before returning the private
+endpoint. A single Wait observes exit and joins deferred cleanup. There is no
+picked-port close/rebind window, process restart, redirect, proxy, fake endpoint
+or enlarged readiness budget. The pinned SDK and later protocol checks remain
+unchanged. Normal KinD CI must qualify this lifecycle correction.
+
+Independent peers closed UTC3, the safe diagnostic and both launcher paths.
+The textual census retains 1101 production paths with 1099 unchanged facts;
+only parent/seeds hashes change. All interface counts and 29 service evidence
+pins align. The 138-row ADR index and Proposed 0154/0155 need no new decision.
+The unchanged member selection remains 131 unit, 34 PostgreSQL roots per 16/17
+and 2 ownership (167 distinct/201 matrix intended).
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the real schema-one five-target Source plan and
+ai all outputs. Ten actual input hashes and dirty=true provenance are retained.
+Source/head plans must retain the same source-diff digest. Every normal CI6
+gate remains required. No local test/build/compiler/analyzer/SQL or runtime
+effect occurred. Synthetic external facts do not qualify live adoption/capacity.
+
+## CI4 causal review (historical)
+
+Current CI4 completed all 56 checks with 53 successes, 2 failures and 1 expected
+publisher skip. All 131 unit and 2 ownership roots passed; each PostgreSQL 16/17 run executed
+all 34 roots with 30 passes and 4 admitted retirement failures. Installed controls separately
+completed 44 matrix executions with 44 passes. All original failures and receipts
+remain immutable; no CI5 or live runtime qualification is claimed here.
+
+The admitted provider producer now canonicalizes only an inherited context
+deadline to UTC before selecting its minimum. The instant and original cap
+remain unchanged, while the existing strict UTC validator remains intact.
+The complete positive Store chain uses an explicit FixedZone deadline at the
+same 20-second budget. Both retained wrapper and provider JSON deadlines must
+equal the original UTC RFC3339Nano string, without timestamp precision loss.
+All prior terminal-Pod, same-parent, one-send, original custody, absent-entry,
+PDB and rebound assertions remain unchanged.
+
+Schema 122 stores the permit lifetime in immutable context.not_after. The
+final-clock fixture reads that actual JSON timestamp instead of a nonexistent
+column. Its original two-second evidence cap, actual manifest lock waiter,
+post-lock database clock and zero-token/send assertions remain unchanged.
+No API, migration, UTC predicate, current-cut lock or expiry rule changed.
+
+The independent two-path causal Source peer closed before publication.
+The textual census retains 1101 production paths with 1100 unchanged facts;
+only the admitted provider file hash changes. Interface counts and all 29
+service evidence pins remain aligned. The 138-row ADR index and Proposed
+0154/0155 require no new contract decision. Select-only coverage remains 131
+unit, 34 PostgreSQL roots per 16/17 and 2 ownership (167 distinct/201 matrix
+intended). No test, compiler/build, analyzer, SQL, product or provider ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the real schema-one five-target Source plan and
+ai all outputs, retaining ten actual input hashes and dirty=true provenance.
+The service contract was updated with Source; the ADR index is already fresh.
+Source/head plans must retain the same source-diff digest. Every normal CI5
+gate remains required. This metadata grants no Native capacity or adoption.
+
+## CI3 causal review (historical)
+
+Current CI3 causal review preserves its actual130 unit executions (125pass,
+5fail) and each PostgreSQL16/17 selection (34run,26pass,8fail). The network and
+actual mTLS callback controls passed and lint succeeded. Remaining failures
+separate signed-catalog fixture encoding, BEGIN catalog JSON identity and the
+first admitted-cordon fixture observation. Existing failed returns stay failed.
+
+The catalog wrapper now uses native typed JSON, preserving the embedded Secret
+reference exactly as signed. Its exact emitted wire has an assembly prerequisite;
+the positive still requires full real custody mTLS/signature14/semantics. The
+expired adversary is natively encoded after re-signing. The private DTO encoder
+and production validation are unchanged. Admitted candidate fixture labels come
+from its same retained Attempt; four missing-label adversaries require no member
+send. The Store comparator validates original RawMessage values and reuses the
+lossless UseNumber archive canonicalizer. JSONB key order/whitespace no longer
+become a base64 byte comparison, while precision, array order, type, duplicates,
+trailing data and conservative numeric lexemes remain protected.
+
+All three scoped Source peers closed. The actual textual census keeps1101
+production paths and1100 unchanged facts; only the existing Store file hash
+changes. Interface counts, all29 service evidence pins and the138-row ADR index
+remain aligned;0154/0155 stay Proposed. Select-only coverage becomes131 unit,
+34 PostgreSQL roots per16/17 and2 ownership (167distinct/201matrix intended).
+No test, compiler/build, analyzer, SQL, product or provider ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+CLI generated the real schema-one five-target plan and ai all outputs for Source
+1b04b6318782f897cb0efcf342716cd79de14e5a, with ten actual input hashes and dirty=true.
+The service contract was updated with Source; the ADR index is already fresh.
+Source/head source-diff digests must match. Old CI3 work continues on its pinned
+1011 checkout, without concurrency cancellation or mutable Core ref resolution;
+all its originals remain independently receivable after the normal CI4 push.
+CI4 must execute every unchanged gate; neither this review nor fixtures claim
+runtime/SDK/provider qualification, adoption or paid Native capacity.
+
+## CI2 causal review (historical)
+
+Current CI2 causal review preserves the actual failed controls and original
+returns. The dedicated unit selection executed130 roots with124 pass and6 fail;
+PostgreSQL16/17 each executed34 with26 pass and8 fail, with no skipped roots.
+The remaining long CI2 jobs are being received independently; no all-CI2 pass
+or final operational qualification is claimed by this Source successor.
+
+The Kubernetes Deployment fixture now uses its real API JSON encoding, retaining
+top-level TypeMeta. Production still checks every original, signature14, PKI,
+clock and complete selected-workload/namespace roster. Product and PG fixture
+retirement ordering now read immutable attempt.created_at from JSON, matching
+schema113 rather than referencing a nonexistent SQL column. Callback errors
+propagate across query parsing and any grant returned with a redemption error
+is closed before refusal. Existing mTLS controls cover the retained response
+identities and copied grant closure. The network fixture now matches both
+retirement modes; two boolean expressions remain equivalent. Three safe fixture
+stage labels distinguish Begin, Observe and Issue without changing acceptance.
+
+All nine causal files match their closed independent Source peers. The static
+census keeps1101 production paths with1097 unchanged facts; only four production
+file hashes change. Interface counts and the existing130 unit/34 PG/2 ownership
+selection are unchanged. All29 service-contract evidence hashes match actual
+files. The ADR index stays138 rows with0154/0155 Proposed and no changed Decision.
+No tests, build/compiler/analyzer, SQL, product or provider ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+CLI (dakasa dev (none)) generated the real schema-one plan and ai all outputs
+for Source 0e96bf3aeb6093c044adc1fcc728cd7fc928fb50. Its ten actual input hashes and
+dirty=true provenance are retained. The guarded service contract was updated
+with Source; the ADR index is already fresh. Source/head plans must retain the
+same source-diff digest. CI3 must execute the unchanged complete gates; this
+review grants no capacity and claims no SDK/runtime adoption or paid effect.
+
+## CI1 successor review (historical)
+
+Current CI1 successor review: original PR212 head bf1b503b completed all56
+checks with15 success,40 failure and1 expected publisher skip. All51 published
+artifacts were received with API SHA/size verified before opening. The failures
+retain two compiler causes (unused time and an invalid fixture Close call) and
+an actual unit control exposing reuse of the allocation guard after own cordon.
+No failure was reclassified as a timeout, flake or successful missing test.
+
+The claimed retirement now preserves complete current pool facts and uses only
+its same immutable parent/dispatch/Attempt and independently observed cordon.
+A new optional absent_registrations field retains the complete real Lease
+entries after Node deletion. It supplies no useful capacity: ordinary
+planning/Claim remains held. Registry cleanup needs the exact same entry and
+observed delete child, closed billing and original provider custody. Both
+queries compare JSON text to the actual UUID column explicitly as text. The
+original raw RPC framing checks the new literal key before map normalization;
+legacy keys/values keep their previous behavior and omission preserves bytes.
+
+All changed code matches independently closed causal Source snapshots. New CI
+controls preserve the positive chain through Node-absent/registry-present and
+refuse premature absence, substituted admission and wrong proof identities.
+The actual text generator records1101 production sources,340 HTTP routes,
+74 event emissions and61 HTTP-egress records; all29 service evidence pins match.
+Select-only census is130 unit,34 PostgreSQL roots per16/17,2 ownership:
+166 distinct and200 intended matrix executions. These are authored selections;
+no successor test/build/compiler/analyzer/SQL/product ran locally.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+CLI (dakasa dev (none)) generated the actual five-target schema-one plan and
+ai all context/summary. Ten actual input hashes and dirty=true provenance are
+preserved for Source 12700f03e2cb4cdae80e7892fed94af3f1ddf99f. The Source and metadata
+plans must retain the same source-diff digest. SVC was reviewed with Source;
+ADR index remains138 rows with0154/0155 Proposed and no row change in this
+successor. Existing reviews and CI1 originals remain immutable. No permission
+or clock was renewed, and no runtime adoption or paid Native effect is claimed.
+
+## Initial Core124/125 review (historical)
+
+Previous review: admitted worker retirement has an owned shrink parent, separate
+from pre-admission Abort. Workerless zero-idle cleanup has its own durable
+request, current signed workload observation and one Eviction permit, without
+an Attempt, Creator, Node or provider alias. Both paths keep final database
+clock checks, original custody, shared Pod arbitration and UNKNOWN receiving.
+Schemas124/125 and the opt-in runtime/callback configuration remain off until
+explicit operational configuration and independently qualified facts exist.
+
+The actual textual census generator retained 1100 production sources, 340 HTTP
+routes, 74 event emissions, 61 HTTP egress records and all prior source facts.
+SEMANTICS documents the new private interfaces and authority boundaries; all
+29 service-contract evidence hashes match their actual files. Existing accepted
+review artifacts and decisions remain intact. The ADR index contains 138 rows;
+the new decisions 0154/0155 are Proposed. No prior ADR Decision was changed.
+
+The select-only generator accounts for 127 unit, 33 PostgreSQL and 2 ownership
+roots: 162 distinct and 195 intended PostgreSQL16/17 matrix executions. These
+are authored CI selections, not local passes. The dedicated workflow requires
+clean compiled VCS Source and keeps census/logs outside the checkout. A bounded
+review found no DB-enabled workflow executing these new protected-factory tests
+without explicit buildvcs=true. The no-DB catch-all retains its existing PG skip.
+
+The installed CLI is the actual development/modified d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7,
+version dakasa dev (none). Its real schema-one plan selects five targets: machine
+context, freshness, repository summary, service contract and ADR index. Actual
+ai all output retains dirty=true and all ten input hashes, with Source fd848270347d0f6d154c28dc973eb0f78032346f.
+The guarded service contract was already reviewed and committed with Source;
+metadata does not rewrite it. Only generated context/summary, this stamp and
+ADR index are peripheral updates. Signing and normal hooks remain enabled.
+No local tests, builds, compilers, analyzers, SQL or provider operations ran.
+CI must qualify the complete changed and unchanged paths; no production adoption,
+SDK activation, capacity grant or paid VM effect is implied by this review.
+
+## Packaging review (historical)
+
+Previous packaging review: the existing protected local Native installation
 CLI is now built with CGO disabled and an explicit VCS stamp, and included as
 /app/yggdrasil in the same future image as the unchanged server. The Docker
 and release checks include its actual ELF architecture, exact Source revision

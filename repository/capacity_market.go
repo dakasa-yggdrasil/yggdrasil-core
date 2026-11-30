@@ -75,12 +75,24 @@ func (s CapacityStore) marketLedgerTx(ctx context.Context, tx *sql.Tx, policy mo
 	if err != nil || snapshot != a.Snapshot {
 		return ledger, fmt.Errorf("native pool snapshot no longer exact or fresh")
 	}
-	ledger = capacity.MarketLedgerObservation{Complete: true, ObservedAt: now, TargetIdentity: p.TargetIdentity, Owner: p.Owner, BudgetScope: p.MarketBinding.BudgetScope, CurrentProfile: snapshot.Profile, CurrentUnits: snapshot.Units, CurrentPoolEpoch: p.NativeWorkerPoolBinding.ExpectedPoolEpoch}
+	return s.marketLedgerObservedTx(ctx, tx, policy, p, a, snapshot, now)
+}
+
+// Callers first lock market catalog pins and validate their own complete
+// producer-specific observation. This common ALL-history ledger is not an
+// allocation-authority decoder; ordinary calls above keep the strict snapshot.
+func (s CapacityStore) marketLedgerObservedTx(ctx context.Context, tx *sql.Tx, policy model.Manifest, p model.CapacityPolicySpec, a model.CapacityAssessment, snapshot model.CapacitySnapshot, now time.Time) (capacity.MarketLedgerObservation, error) {
+	ledger := capacity.MarketLedgerObservation{Complete: true, ObservedAt: now, TargetIdentity: p.TargetIdentity, Owner: p.Owner, BudgetScope: p.MarketBinding.BudgetScope, CurrentProfile: snapshot.Profile, CurrentUnits: snapshot.Units, CurrentPoolEpoch: p.NativeWorkerPoolBinding.ExpectedPoolEpoch}
+	profileParents, err := appendNativeProfileReservationsTx(ctx, tx, &ledger, p)
+	if err != nil {
+		return ledger, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT intent FROM public.capacity_intents WHERE intent ? 'market_reservation' LIMIT 100001`)
 	if err != nil {
 		return ledger, err
 	}
 	covered := map[string]bool{}
+	profileSeen := map[string]bool{}
 	count := 0
 	for rows.Next() {
 		count++
@@ -98,6 +110,17 @@ func (s CapacityStore) marketLedgerTx(ctx context.Context, tx *sql.Tx, policy mo
 			rows.Close()
 			return ledger, err
 		}
+		key := marketReservationKey(intent)
+		if parent, ok := profileParents[key]; ok {
+			if !nativeProfileReservationReplaces(parent, intent) || profileSeen[key] {
+				rows.Close()
+				return ledger, ErrCapacityConflict
+			}
+			// The larger durable transition reservation replaces only its own
+			// exact original prepare reservation. It covers the SAME child group.
+			profileSeen[key], covered[key] = true, true
+			continue
+		}
 		if !pendingCapacityPhase(intent.Phase) || intent.Phase == "proposed" {
 			continue
 		}
@@ -111,6 +134,9 @@ func (s CapacityStore) marketLedgerTx(ctx context.Context, tx *sql.Tx, policy mo
 	rows.Close()
 	if err != nil {
 		return ledger, err
+	}
+	if len(profileSeen) != len(profileParents) {
+		return ledger, ErrCapacityConflict
 	}
 	if err = appendNativeAttemptReservationsTx(ctx, tx, &ledger, p, covered); err != nil {
 		return ledger, err

@@ -211,6 +211,12 @@ func (s *Server) serveNativeWorkerPhaseRequest(w http.ResponseWriter, r *http.Re
 	defer cancel()
 	enabled := os.Getenv("YGGDRASIL_NATIVE_WORKER_LIFECYCLE_ENABLED") == "true"
 	store := repository.CapacityNativeWorkerPhaseStore{Workers: repository.CapacityNativeWorkerStore{Capacity: repository.CapacityStore{DB: s.db, ExecutionEnabled: os.Getenv("YGGDRASIL_CAPACITY_EXECUTION_ENABLED") == "true"}, Runtime: s.nativeWorkerRuntime, Enabled: enabled, Members: s.nativeWorkerMembers}, Runtime: s.nativeWorkerPhaseRuntime, Enabled: enabled, Members: s.nativeWorkerMembers}
+	var profileErr error
+	store.Workers, profileErr = s.nativeProfileWorkers(store.Workers)
+	if profileErr != nil {
+		mutationHTTPError(w, profileErr)
+		return
+	}
 	policy, caller, err := store.ResolvePhaseCaller(ctx, request.PermitID, request.BindingName, principal.base.principalID, principal.instanceID)
 	if err != nil {
 		mutationHTTPError(w, err)

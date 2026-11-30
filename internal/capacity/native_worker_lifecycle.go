@@ -36,6 +36,9 @@ func ValidateNativeWorkerLifecycleBinding(p model.CapacityPolicySpec) error {
 	if b == nil {
 		return nil
 	}
+	if err := ValidateNativeWorkerProfileTransitionBinding(p); err != nil {
+		return err
+	}
 	if b.Mode != NativeWorkerLifecycleMode || !marketCommit.MatchString(b.SourceCommit) ||
 		b.MaxReadAgeSeconds < 1 || b.MaxReadAgeSeconds > 300 || p.NativeWorkerPoolBinding == nil ||
 		p.MarketBinding == nil || len(p.MutationBindings) != 0 || p.GuestBootstrapBinding != nil ||

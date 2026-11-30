@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -283,7 +284,6 @@ func qualifyCapacityNativeKinDHTTP(t *testing.T, mixed bool, drift string, sched
 	if protocolEnabled {
 		trustPath = nativeCoreResultTrust(t, core)
 	}
-	port, healthPort := nativeKindFreePort(t), nativeKindFreePort(t)
 	adapterLog := filepath.Join(t.TempDir(), "adapter.log")
 	logFile, err := os.Create(adapterLog)
 	if err != nil {
@@ -300,7 +300,7 @@ func qualifyCapacityNativeKinDHTTP(t *testing.T, mixed bool, drift string, sched
 		}
 	})
 	adapterCmd := exec.CommandContext(ctx, adapterBinary)
-	adapterCmd.Env = append(os.Environ(), "YGGDRASIL_TRANSPORT=http", "ADAPTER_PORT="+strconv.Itoa(port), "HEALTHCHECK_PORT="+strconv.Itoa(healthPort), "YGGDRASIL_CORE_URL="+core.URL, "YGGDRASIL_RUN_TOKEN="+eventToken)
+	adapterCmd.Env = append(os.Environ(), "YGGDRASIL_TRANSPORT=http", "ADAPTER_PORT=0", "HEALTHCHECK_PORT=0", "YGGDRASIL_CORE_URL="+core.URL, "YGGDRASIL_RUN_TOKEN="+eventToken)
 	if trustPath != "" {
 		adapterCmd.Env = append(adapterCmd.Env, "SSL_CERT_FILE="+trustPath)
 	}
@@ -308,8 +308,9 @@ func qualifyCapacityNativeKinDHTTP(t *testing.T, mixed bool, drift string, sched
 	if err := adapterCmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = adapterCmd.Process.Kill(); _ = adapterCmd.Wait() }()
-	adapterURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+	adapterProcess := nativeKindTrackProcess(adapterCmd)
+	defer adapterProcess.stop()
+	adapterURL := nativeKindBoundAdapterURL(t, ctx, adapterProcess)
 	if mode == "forced_conflict_caller_ack_held" || mode == "forced_conflict_late_owner_hold" || mode == "stale_witness_unredeemed_original_retry" || mode == "forced_conflict_recovery_inventory_race" || mode == "forced_conflict_recovery_version_changed_hold" {
 		upstream := adapterURL
 		caller := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1196,15 +1197,134 @@ func nativeKindCanonicalJSON(t *testing.T, raw []byte) []byte {
 	return canonical
 }
 
-func nativeKindFreePort(t *testing.T) int {
-	t.Helper()
-	l, e := net.Listen("tcp", "127.0.0.1:0")
-	if e != nil {
-		t.Fatal(e)
+// Each unmodified SDK listener binds port zero atomically. Observe
+// only sockets owned by this exact child, then require its real Describe
+// before constructing a private endpoint. No picked port is closed/rebound.
+type nativeKindChildProcess struct {
+	command *exec.Cmd
+	done    chan struct{}
+	err     error // published by closing done, read only after that close
+}
+
+func nativeKindTrackProcess(command *exec.Cmd) *nativeKindChildProcess {
+	p := &nativeKindChildProcess{command: command, done: make(chan struct{})}
+	go func() {
+		p.err = command.Wait()
+		close(p.done)
+	}()
+	return p
+}
+
+func (p *nativeKindChildProcess) stop() {
+	_ = p.command.Process.Kill()
+	<-p.done
+}
+
+func nativeKindChildListeningPorts(pid int) ([]int, error) {
+	root := filepath.Join("/proc", strconv.Itoa(pid))
+	files, err := os.ReadDir(filepath.Join(root, "fd"))
+	if err != nil {
+		return nil, err
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-	return port
+	owned := map[string]bool{}
+	for _, file := range files {
+		target, linkErr := os.Readlink(filepath.Join(root, "fd", file.Name()))
+		if linkErr == nil && strings.HasPrefix(target, "socket:[") && strings.HasSuffix(target, "]") {
+			owned[strings.TrimSuffix(strings.TrimPrefix(target, "socket:["), "]")] = true
+		}
+	}
+	ports := map[int]bool{}
+	for _, family := range []string{"tcp", "tcp6"} {
+		file, openErr := os.Open(filepath.Join(root, "net", family))
+		if openErr != nil {
+			if family == "tcp6" && os.IsNotExist(openErr) {
+				continue
+			}
+			return nil, openErr
+		}
+		scanner := bufio.NewScanner(file)
+		for scanner.Scan() {
+			fields := strings.Fields(scanner.Text())
+			if len(fields) < 10 || fields[3] != "0A" || !owned[fields[9]] {
+				continue
+			}
+			_, encoded, found := strings.Cut(fields[1], ":")
+			port, parseErr := strconv.ParseUint(encoded, 16, 16)
+			if !found || parseErr != nil || port == 0 {
+				_ = file.Close()
+				return nil, fmt.Errorf("owned child listener has an invalid port")
+			}
+			ports[int(port)] = true
+		}
+		readErr, closeErr := scanner.Err(), file.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+	}
+	result := make([]int, 0, len(ports))
+	for port := range ports {
+		result = append(result, port)
+	}
+	sort.Ints(result)
+	return result, nil
+}
+
+func nativeKindBoundAdapterURL(t *testing.T, ctx context.Context, process *nativeKindChildProcess) string {
+	t.Helper()
+	client := &http.Client{Transport: &http.Transport{}, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	var endpoint string
+	nativeKindAwait(t, ctx, func() bool {
+		select {
+		case <-process.done:
+			t.Fatalf("actual adapter exited before Describe readiness: %v", process.err)
+		default:
+		}
+		ports, err := nativeKindChildListeningPorts(process.command.Process.Pid)
+		if err != nil {
+			select {
+			case <-process.done:
+				t.Fatalf("actual adapter exited before listener discovery: %v", process.err)
+			default:
+				t.Fatal("owned adapter listener discovery unavailable", err)
+			}
+		}
+		for _, port := range ports {
+			base := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/rpc/describe", strings.NewReader("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				continue
+			}
+			raw, readErr := io.ReadAll(io.LimitReader(response.Body, 2<<20+1))
+			closeErr := response.Body.Close()
+			var envelope struct {
+				Body []byte `json:"body"`
+			}
+			var payload struct {
+				OK   bool                          `json:"ok"`
+				Data model.AdapterDescribeResponse `json:"data"`
+			}
+			if readErr != nil || closeErr != nil || len(raw) > 2<<20 || response.StatusCode != http.StatusOK || json.Unmarshal(raw, &envelope) != nil || json.Unmarshal(envelope.Body, &payload) != nil || !payload.OK || payload.Data.Provider != "kubernetes" {
+				continue
+			}
+			select {
+			case <-process.done:
+				t.Fatalf("actual adapter exited during Describe readiness: %v", process.err)
+			default:
+			}
+			endpoint = base
+			return true
+		}
+		return false
+	})
+	return endpoint
 }
 func nativeKindAwait(t *testing.T, ctx context.Context, predicate func() bool) {
 	t.Helper()

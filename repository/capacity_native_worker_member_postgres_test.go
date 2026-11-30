@@ -464,8 +464,8 @@ func TestNativeMemberPostgresDownRefusesHistoryAndEmptyRestores121(t *testing.T)
 	})
 	t.Run("empty-member-ledger", func(t *testing.T) {
 		db := nativeAttemptDatabase(t)
-		if version, err := goose.GetDBVersion(db); err != nil || version != 123 {
-			t.Fatal("empty Down must begin at migration 123", version, err)
+		if version, err := goose.GetDBVersion(db); err != nil || version != 126 {
+			t.Fatal("empty Down must begin at migration 126", version, err)
 		}
 		guards := map[string]string{}
 		for _, name := range []string{"capacity_native_worker_attempt_guard", "capacity_native_worker_execution_dispatch_guard", "capacity_native_worker_readiness_run_guard"} {

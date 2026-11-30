@@ -156,7 +156,7 @@ func newNativeMemberNetworkRedeemFixture(t *testing.T, members, readAttempt, emp
 	}
 	if emptyHistory {
 		script.steps = append(script.steps,
-			nativeMemberNetworkQuery{query: `SELECT CASE WHEN octet_length(p.record::text)<=8388608 THEN p.record END FROM public.capacity_native_worker_member_permits p JOIN public.capacity_native_worker_member_plans plan ON plan.id=p.plan_id WHERE p.attempt_id=$1 AND plan.kind='retirement' AND plan.mode='never_admitted' AND plan.state='active' AND p.action='retire_registry' AND p.state='observed' ORDER BY p.created_at DESC,p.id DESC LIMIT 1`, args: []driver.Value{a.ID.String()}, noRows: true},
+			nativeMemberNetworkQuery{query: `SELECT CASE WHEN octet_length(p.record::text)<=8388608 THEN p.record END FROM public.capacity_native_worker_member_permits p JOIN public.capacity_native_worker_member_plans plan ON plan.id=p.plan_id WHERE p.attempt_id=$1 AND plan.kind='retirement' AND plan.mode IN('never_admitted','admitted') AND plan.state='active' AND p.action='retire_registry' AND p.state='observed' ORDER BY p.created_at DESC,p.id DESC LIMIT 1`, args: []driver.Value{a.ID.String()}, noRows: true},
 		)
 	}
 	db := sql.OpenDB(nativeMemberNetworkConnector{script})

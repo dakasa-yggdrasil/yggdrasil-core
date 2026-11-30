@@ -60,6 +60,7 @@ type CapacityNativeWorkerMemberPodContract struct {
 	ProjectionVolume string            `json:"projection_volume"`
 	AdmissionSecret  string            `json:"admission_secret"`
 	AdmissionKey     string            `json:"admission_key"`
+	ZeroIdle         bool              `json:"zero_idle,omitempty"`
 }
 
 // Identity excludes approval state and validity. Active -> drain_only must not

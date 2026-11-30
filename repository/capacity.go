@@ -186,7 +186,15 @@ func (s CapacityStore) Claim(ctx context.Context, policy model.Manifest, generat
 					if candidate.Profile.Name != old.Decision.Profile {
 						continue
 					}
-					value, e := capacity.MarketReservationFor(candidate, old.Decision.Units, now)
+					units := old.Decision.Units
+					if old.Decision.Action == "prepare" {
+						var e error
+						units, e = capacity.NativeWorkerProfileTransitionPlanningUnits(p, assessment, old.Decision.Profile, units, now)
+						if e != nil {
+							return model.CapacityIntent{}, "", e
+						}
+					}
+					value, e := capacity.MarketReservationFor(candidate, units, now)
 					if e != nil {
 						return model.CapacityIntent{}, "", e
 					}
@@ -538,6 +546,13 @@ func (s CapacityStore) capacityTransactionWithTx(ctx context.Context, policy mod
 		return model.CapacityIntent{}, err
 	}
 	defer tx.Rollback()
+	// Only the new opt-in shares the same publication-before-market order as
+	// its private126 driver. Legacy policies take their original lock path.
+	if p.NativeWorkerLifecycleBinding != nil && p.NativeWorkerLifecycleBinding.ProfileTransition != nil {
+		if err = lockNativeProfilePublicationTx(ctx, tx, policy); err != nil {
+			return model.CapacityIntent{}, err
+		}
+	}
 	// Every market policy shares this lock before its logical-dimension lock.
 	// Account/region/family quota cannot be independently reserved per policy.
 	if err = lockCapacityMarketTx(ctx, tx, p); err != nil {

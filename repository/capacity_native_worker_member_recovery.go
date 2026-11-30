@@ -298,7 +298,7 @@ func (s *CapacityNativeWorkerMemberStore) claimRetirementRPC(ctx context.Context
 		if e != nil {
 			return e
 		}
-		if plan.State != "active" || plan.Identity.Mode != "never_admitted" || id == uuid.Nil || !end.After(now) {
+		if plan.State != "active" || (plan.Identity.Mode != "never_admitted" && (plan.Identity.Mode != "admitted" || kind != "network")) || id == uuid.Nil || !end.After(now) {
 			return errNativeMember
 		}
 		if e = st.parentCurrentTx(ctx, tx, p, a, "retirement", now); e != nil {

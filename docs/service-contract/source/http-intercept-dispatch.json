@@ -130,27 +130,48 @@
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_attempts.go",
       "function": "serveNativeWorkerAttemptRequest",
-      "line": 165,
+      "line": 171,
       "predicate": "\"bootstrap\""
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_attempts.go",
       "function": "serveNativeWorkerAttemptRequest",
-      "line": 177,
+      "line": 183,
       "predicate": "\"read\""
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_attempts.go",
       "function": "serveNativeWorkerAttemptRequest",
-      "line": 179,
+      "line": 185,
       "predicate": "\"redeem\""
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_attempts.go",
       "function": "serveNativeWorkerAttemptRequest",
+      "line": 187,
+      "predicate": "\"receive\""
+    },
+    {
+      "build_constraint": "default",
+      "file": "controllers/httpapi/capacity_native_worker_network.go",
+      "function": "serveNativeWorkerNetworkRequest",
+      "line": 177,
+      "predicate": "\"read\""
+    },
+    {
+      "build_constraint": "default",
+      "file": "controllers/httpapi/capacity_native_worker_network.go",
+      "function": "serveNativeWorkerNetworkRequest",
+      "line": 179,
+      "predicate": "\"redeem\""
+    },
+    {
+      "build_constraint": "default",
+      "file": "controllers/httpapi/capacity_native_worker_network.go",
+      "function": "serveNativeWorkerNetworkRequest",
       "line": 181,
       "predicate": "\"receive\""
     },
@@ -158,49 +179,28 @@
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_network.go",
       "function": "serveNativeWorkerNetworkRequest",
-      "line": 171,
-      "predicate": "\"read\""
-    },
-    {
-      "build_constraint": "default",
-      "file": "controllers/httpapi/capacity_native_worker_network.go",
-      "function": "serveNativeWorkerNetworkRequest",
-      "line": 173,
-      "predicate": "\"redeem\""
-    },
-    {
-      "build_constraint": "default",
-      "file": "controllers/httpapi/capacity_native_worker_network.go",
-      "function": "serveNativeWorkerNetworkRequest",
-      "line": 175,
-      "predicate": "\"receive\""
-    },
-    {
-      "build_constraint": "default",
-      "file": "controllers/httpapi/capacity_native_worker_network.go",
-      "function": "serveNativeWorkerNetworkRequest",
-      "line": 177,
+      "line": 183,
       "predicate": "\"reconcile\""
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_phases.go",
       "function": "serveNativeWorkerPhaseRequest",
-      "line": 225,
+      "line": 231,
       "predicate": "\"read\""
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_phases.go",
       "function": "serveNativeWorkerPhaseRequest",
-      "line": 227,
+      "line": 233,
       "predicate": "\"redeem\""
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_phases.go",
       "function": "serveNativeWorkerPhaseRequest",
-      "line": 229,
+      "line": 235,
       "predicate": "\"receive\""
     }
   ],

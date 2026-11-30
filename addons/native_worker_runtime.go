@@ -45,6 +45,7 @@ type nativeWorkerRuntimeOwnerState struct {
 	mutations                  map[string]*capacity.NativeWorkerRPCClient
 	readiness                  *nativeWorkerReadinessOwner
 	members                    *nativeWorkerMemberOwner
+	profiles                   *nativeWorkerProfileTransitionOwner
 	closeErr                   error
 	// Construction order is credentials/clients -> Workers -> Network -> Abort.
 	// Transferred handles are removed, so rollback and final Close share LIFO.
@@ -125,6 +126,16 @@ func newNativeWorkerRuntimeOwner(ctx context.Context, db *sql.DB, policy model.M
 	if (p.NativeWorkerLifecycleBinding.Members == nil) != (c.Members == nil) {
 		return nil, errNativeWorkerInstallation
 	}
+	if (p.NativeWorkerLifecycleBinding.ProfileTransition == nil) != (c.ProfileTransition == nil) || c.ProfileTransition != nil && c.Members == nil {
+		return nil, errNativeWorkerInstallation
+	}
+	// Opt-in credential renewal does not open a runtime or repair a malformed
+	// policy. Qualify its protected declarations before any STS request.
+	for _, f := range c.Profiles {
+		if f.ArtifactCredentials.Renewal != nil && (!p.ExecutionEnabled || capacity.ValidatePolicy(p) != nil || nativeArtifactRenewalValid(*f.ArtifactCredentials.Renewal, f.ArtifactCredentials, nativeArtifactScope(c, f), p.NativeWorkerPoolBinding.PoolUID) != nil) {
+			return nil, errNativeWorkerInstallation
+		}
+	}
 	// Copy the real JSONB bytes, rather than compacting them through Marshal.
 	policy.Spec = append(json.RawMessage(nil), policy.Spec...)
 	o := &nativeWorkerRuntimeOwner{&nativeWorkerRuntimeOwnerState{db: db, policy: policy, mutations: map[string]*capacity.NativeWorkerRPCClient{}, poolReaderScopeSHA256: c.PoolReaderScopeSHA256}}
@@ -174,7 +185,7 @@ func newNativeWorkerRuntimeOwner(ctx context.Context, db *sql.DB, policy model.M
 		if !exists {
 			return nil, errNativeWorkerInstallation
 		}
-		provider, e := newNativeWorkerArtifactProvider(db, f.ArtifactCredentials, nativeArtifactScope(c, f))
+		provider, e := newNativeWorkerArtifactProvider(db, f.ArtifactCredentials, nativeArtifactScope(c, f), p.NativeWorkerPoolBinding.PoolUID)
 		if e != nil {
 			return nil, e
 		}
@@ -279,8 +290,22 @@ func newNativeWorkerRuntimeOwner(ctx context.Context, db *sql.DB, policy model.M
 	}
 	transfer(abortTransfers)
 	own(o.abort.Close)
+	if c.ProfileTransition != nil {
+		base := repository.CapacityNativeWorkerStore{Capacity: repository.CapacityStore{DB: db, ExecutionEnabled: os.Getenv("YGGDRASIL_CAPACITY_EXECUTION_ENABLED") == "true"}, Runtime: o.workers, Enabled: os.Getenv("YGGDRASIL_NATIVE_WORKER_LIFECYCLE_ENABLED") == "true"}
+		o.profiles, e = newNativeWorkerProfileTransitionOwner(ctx, db, policy, p, *c.ProfileTransition, broker, base, o.poolReader, o.poolReaderScopeSHA256)
+		if o.profiles != nil {
+			own(o.profiles.Close)
+		}
+		if e != nil {
+			return nil, errors.Join(errNativeWorkerInstallation, e)
+		}
+	}
 	if c.Members != nil {
-		o.members, e = newNativeWorkerMemberOwner(ctx, db, policy, p, *c.Members, broker, phaseClient, o.workers, o.abort, o.network, o.mutations)
+		var profiles []*repository.CapacityNativeWorkerProfileTransitionStore
+		if o.profiles != nil {
+			profiles = append(profiles, o.profiles.store)
+		}
+		o.members, e = newNativeWorkerMemberOwner(ctx, db, policy, p, *c.Members, broker, phaseClient, o.workers, o.abort, o.network, o.mutations, profiles...)
 		if o.members != nil {
 			own(o.members.Close)
 		}
@@ -297,6 +322,9 @@ func (o *nativeWorkerRuntimeOwner) options() []httpapi.ServerOption {
 	if o.members != nil {
 		options = append(options, httpapi.WithNativeWorkerMemberStore(o.members.store))
 	}
+	if o.profiles != nil {
+		options = append(options, httpapi.WithNativeWorkerProfileTransitionStore(o.profiles.store))
+	}
 	return options
 }
 
@@ -309,6 +337,9 @@ func (o *nativeWorkerRuntimeOwner) Seal() {
 	// Draining closes admission without joining an original borrower.
 	o.sealed.Store(true)
 	o.borrowMu.Unlock()
+	if o.profiles != nil {
+		o.profiles.Seal()
+	}
 	if o.members != nil && o.members.store != nil {
 		o.members.store.Seal()
 	}
@@ -415,7 +446,11 @@ func nativeWorkerExecutionResolver(app *runtime.ServiceApp) message.NativeWorker
 		if o.members != nil {
 			members = o.members.store
 		}
-		return use(borrowed, message.NativeWorkerExecutionScope{Workers: o.workers, Network: o.network, Abort: o.abort, PoolReader: o.poolReader, PoolReaderScopeSHA256: o.poolReaderScopeSHA256, RegistryWriter: o.registryWriter, ProviderMutations: mutations, Members: members})
+		var profiles *repository.CapacityNativeWorkerProfileTransitionStore
+		if o.profiles != nil {
+			profiles = o.profiles.store
+		}
+		return use(borrowed, message.NativeWorkerExecutionScope{Workers: o.workers, Network: o.network, Abort: o.abort, PoolReader: o.poolReader, PoolReaderScopeSHA256: o.poolReaderScopeSHA256, RegistryWriter: o.registryWriter, ProviderMutations: mutations, Members: members, ProfileTransitions: profiles})
 	}
 }
 

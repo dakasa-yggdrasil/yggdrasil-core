@@ -11,19 +11,24 @@ import re
 
 PREFIX = "github.com/dakasa-yggdrasil/yggdrasil-core/"
 PATTERNS = {
-    "repository": "capacity_native_worker_member*_test.go",
-    "internal/capacity": "native_worker_member*_test.go",
-    "model": "capacity_native_worker_member*_test.go",
-    "addons": "native_worker_member*_test.go",
-    "controllers/httpapi": "capacity_native_worker_member*_test.go",
-    "controllers/message": "workflows_capacity_native_worker_execution_test.go",
+    "repository": ("capacity_native_worker_member*_test.go", "capacity_native_worker_retirement*_test.go", "capacity_native_worker_admitted_retirement*_test.go", "capacity_native_worker_workload_eviction*_test.go", "native_worker_artifact_credentials_postgres_test.go", "native_worker_artifact_initialization_postgres_test.go"),
+    "internal/capacity": ("native_worker_member*_test.go", "native_worker_admitted_retirement*_test.go", "native_worker_workload_eviction*_test.go"),
+    "model": ("capacity_native_worker_member*_test.go", "capacity_native_worker_retirement*_test.go", "capacity_native_worker_workload_eviction*_test.go"),
+    "addons": ("native_worker_member*_test.go", "native_worker_workload_eviction*_test.go", "native_worker_artifact_renewal_test.go", "native_worker_artifact_renewal_postgres_test.go", "native_worker_artifact_initialization_test.go", "native_worker_artifact_initialization_postgres_test.go"),
+    "controllers/httpapi": ("capacity_native_worker_member*_test.go", "capacity_native_worker_admitted_retirement*_test.go", "capacity_native_worker_workload_eviction*_test.go"),
+    "controllers/message": ("workflows_capacity_native_worker_execution_test.go", "native_worker_member_admitted_provider*_test.go", "native_worker_workload_eviction*_test.go"),
+    "cmd/yggdrasil": ("native_artifact_credentials_test.go",),
 }
 
 
 def select(group, directory):
     rows = []
-    for package, pattern in PATTERNS.items():
-        for path in sorted(Path(package).glob(pattern)):
+    for package, patterns in PATTERNS.items():
+        patterns = (patterns,) if isinstance(patterns, str) else patterns
+        paths = [path for pattern in patterns for path in Path(package).glob(pattern)]
+        if len(paths) != len(set(paths)):
+            raise SystemExit("Overlapping authored path selectors")
+        for path in sorted(paths):
             text = path.read_text()
             tag = re.search(r"^//go:build ([^\n]+)", text, re.M)
             kind = "ownership" if tag and "native_readiness_ownership" in tag.group(1) else (

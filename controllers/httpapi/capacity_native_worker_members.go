@@ -32,6 +32,7 @@ type NativeWorkerMemberListenerConfig struct {
 	StockProfileSHA256       string
 	// Derived from the verified protected v2 binding, never from HTTP input.
 	ApprovedRevisionBindingSHA256 string
+	Workload                      *NativeWorkerWorkloadListenerBinding
 }
 
 func (NativeWorkerMemberListenerConfig) String() string {
@@ -81,6 +82,13 @@ func NewNativeWorkerMemberListener(c NativeWorkerMemberListenerConfig, backend N
 
 // Source injection is private to deterministic CI, never an HTTP or env input.
 func newNativeWorkerMemberListener(c NativeWorkerMemberListenerConfig, backend NativeWorkerMemberCallbacks, source string) (*NativeWorkerMemberListener, error) {
+	if c.Workload != nil {
+		if (c.Role != "kube_member_reader" && c.Role != "kube_member_writer") || !nativeMemberDNSLabel.MatchString(c.Workload.BindingName) || c.Workload.BindingName == c.Transport.BindingName || c.Workload.Backend == nil || reflect.ValueOf(c.Workload.Backend).Kind() == reflect.Pointer && reflect.ValueOf(c.Workload.Backend).IsNil() || !nativeProbeResourceSHA.MatchString(c.ApprovedRevisionBindingSHA256) {
+			return nil, errNativeMemberListener
+		}
+		own := *c.Workload
+		c.Workload = &own
+	}
 	if c.ApprovedRevisionBindingSHA256 != "" {
 		if !nativeProbeResourceSHA.MatchString(c.ApprovedRevisionBindingSHA256) || c.ApprovedRevisionBindingSHA256 == strings.Repeat("0", 64) || (c.Role != "kube_member_writer" && c.Role != "kube_member_reader" && c.Role != "member_controller") {
 			return nil, errNativeMemberListener
@@ -233,6 +241,10 @@ func (s *nativeMemberListenerState) handle(w http.ResponseWriter, r *http.Reques
 	}
 	if s.config.Role == "stock_scheduler" {
 		s.handleStockBind(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, model.CapacityNativeWorkerWorkloadEvictionCallbackBase) {
+		s.handleWorkload(w, r)
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, model.CapacityNativeWorkerMemberCallbackBase) {

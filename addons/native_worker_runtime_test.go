@@ -67,6 +67,9 @@ func TestNativeRuntimeClosedConfigurationAndAbsentOnlyOff(t *testing.T) {
 		"unknown": func(b []byte) []byte {
 			return append(append([]byte{}, b[:len(b)-1]...), []byte(`,"endpoint_override":"https://caller.invalid"}`)...)
 		},
+		"profile-null": func(b []byte) []byte {
+			return append(append([]byte{}, b[:len(b)-1]...), []byte(`,"profile_transition":null}`)...)
+		},
 		"trailing": func(b []byte) []byte { return append(b, []byte(`{}`)...) },
 		"oversize": func([]byte) []byte { return []byte(strings.Repeat(" ", (256<<10)+1)) },
 	} {

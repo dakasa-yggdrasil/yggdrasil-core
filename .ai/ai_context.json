@@ -1,17 +1,17 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-28T22:16:28-03:00",
+  "generated_at": "2026-11-30T01:36:39-03:00",
   "primary_language": "go",
   "languages": {
-    ".go": 1974,
-    ".json": 265,
-    ".py": 219,
-    ".sql": 125,
+    ".go": 2113,
+    ".json": 266,
+    ".py": 220,
+    ".sql": 128,
     ".yaml": 14,
-    ".yml": 41
+    ".yml": 42
   },
   "provenance": {
-    "commit": "3d57cf78a1ed3a4a5b69a7b1af45d5cf82352a08",
+    "commit": "8eec7ef64ce588ee80f9fee34f1603c336b8c795",
     "dirty": true,
     "files": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "path": "docs/SERVICE_CONTRACT.yaml",
-        "sha256": "706cc1f2e4d4644e180cc19b02eec3d3c1f09266556e26b439628086c23a74b3"
+        "sha256": "6576c45a21c433f8ac325c1bb3a941961c31557f0b7ceb5a68113eba91ac1764"
       },
       {
         "path": "AGENTS.md",
@@ -52,7 +52,7 @@
       },
       {
         "path": "go.mod",
-        "sha256": "54fd842f05970b55a8b07605246a3f70e4dfe27676a135233c8adcbbcfdb4f32"
+        "sha256": "9966d91dd0a97fb9908ad44e4fa051a7ace736651b205e30f60d6c56c7fd9ad4"
       }
     ]
   },
@@ -65,33 +65,38 @@
   "top_dirs": [
     {
       "path": "repository",
-      "files": 604,
-      "kb": 8533
+      "files": 695,
+      "kb": 9432
     },
     {
       "path": "controllers/httpapi",
-      "files": 287,
-      "kb": 2947
+      "files": 292,
+      "kb": 2985
     },
     {
       "path": "controllers/message",
-      "files": 236,
-      "kb": 1998
+      "files": 241,
+      "kb": 2027
     },
     {
       "path": "internal/capacity",
-      "files": 213,
-      "kb": 2193
-    },
-    {
-      "path": "db/migrations",
-      "files": 121,
-      "kb": 1703
+      "files": 225,
+      "kb": 2267
     },
     {
       "path": "model",
-      "files": 120,
-      "kb": 661
+      "files": 133,
+      "kb": 732
+    },
+    {
+      "path": "db/migrations",
+      "files": 124,
+      "kb": 1846
+    },
+    {
+      "path": "addons",
+      "files": 74,
+      "kb": 509
     },
     {
       "path": "manifest",
@@ -102,11 +107,6 @@
       "path": "ops/network-guardian/tests",
       "files": 67,
       "kb": 1413
-    },
-    {
-      "path": "addons",
-      "files": 63,
-      "kb": 413
     },
     {
       "path": "internal/capacitynativeqemu",
@@ -180,7 +180,7 @@
     "event_schemas": 0
   },
   "database": {
-    "migrations": 121,
+    "migrations": 124,
     "notes": "Migrations presentes; recomendo 'forward-only' e ADR linkado."
   },
   "docs": {
@@ -193,7 +193,7 @@
       "github.com/aws/aws-sdk-go-v2 v1.41.7 // indirect",
       "github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.8 // indirect",
       "github.com/aws/aws-sdk-go-v2/config v1.32.14",
-      "github.com/aws/aws-sdk-go-v2/credentials v1.19.14 // indirect",
+      "github.com/aws/aws-sdk-go-v2/credentials v1.19.14",
       "github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.18.21 // indirect",
       "github.com/aws/aws-sdk-go-v2/internal/configsources v1.4.23 // indirect",
       "github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.7.23 // indirect",
@@ -209,7 +209,7 @@
       "github.com/aws/aws-sdk-go-v2/service/sns v1.39.15",
       "github.com/aws/aws-sdk-go-v2/service/sso v1.30.15 // indirect",
       "github.com/aws/aws-sdk-go-v2/service/ssooidc v1.35.19 // indirect",
-      "github.com/aws/aws-sdk-go-v2/service/sts v1.41.10 // indirect",
+      "github.com/aws/aws-sdk-go-v2/service/sts v1.41.10",
       "github.com/aws/smithy-go v1.25.1 // indirect",
       "github.com/beevik/etree v1.6.0 // indirect",
       "github.com/bmatcuk/doublestar/v4 v4.10.0 // indirect",
@@ -311,7 +311,7 @@
     ]
   },
   "ops": {
-    "config_files": 96,
-    "k8s_manifests": 29
+    "config_files": 97,
+    "k8s_manifests": 30
   }
 }

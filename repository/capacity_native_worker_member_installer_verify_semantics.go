@@ -37,6 +37,7 @@ type nativeMemberInstallerSemanticPhase struct {
 	parameters map[string]string
 	fixtures   map[string][]byte
 	lineage    map[string][]model.CapacityNativeWorkerMemberController
+	workloads  map[string]nativeMemberWorkloadCurrent
 	legacy     []model.CapacityNativeWorkerLegacyController
 }
 
@@ -143,7 +144,7 @@ func nativeMemberInstallerVerifySemanticCut(ctx context.Context, response native
 		return zero, e
 	}
 	defer after.close()
-	if after.host.StartedAt.Before(beforeCompleted) || !nativeMemberInstallerSameHost(before.host, after.host) || !nativeMemberInstallerSameCoverage(before.coverage, after.coverage) || !reflect.DeepEqual(before.members, after.members) || before.cluster != after.cluster || !reflect.DeepEqual(before.objects, after.objects) || !reflect.DeepEqual(before.parameters, after.parameters) || !reflect.DeepEqual(before.lineage, after.lineage) || !reflect.DeepEqual(before.legacy, after.legacy) {
+	if after.host.StartedAt.Before(beforeCompleted) || !nativeMemberInstallerSameHost(before.host, after.host) || !nativeMemberInstallerSameCoverage(before.coverage, after.coverage) || !reflect.DeepEqual(before.members, after.members) || before.cluster != after.cluster || !reflect.DeepEqual(before.objects, after.objects) || !reflect.DeepEqual(before.parameters, after.parameters) || !reflect.DeepEqual(before.lineage, after.lineage) || !reflect.DeepEqual(before.workloads, after.workloads) || !reflect.DeepEqual(before.legacy, after.legacy) {
 		return zero, errNativeMember
 	}
 	for id, body := range before.fixtures {
@@ -164,6 +165,7 @@ func nativeMemberInstallerVerifySemanticCut(ctx context.Context, response native
 		return zero, errNativeMember
 	}
 	revisions.Lineage = after.lineage
+	revisions.Workloads = after.workloads
 	owned, e := nativeMemberRevisionCutClone(revisions)
 	if e != nil {
 		return zero, e
@@ -175,6 +177,7 @@ func nativeMemberInstallerReadSemanticPhase(reader nativeMemberInstallerSemantic
 	var zero nativeMemberInstallerSemanticPhase
 	set, backend := reader.set, reader.backend
 	out := nativeMemberInstallerSemanticPhase{objects: map[string]model.CapacityNativeWorkerFenceObject{}, parameters: map[string]string{}, fixtures: map[string][]byte{}, lineage: map[string][]model.CapacityNativeWorkerMemberController{}, legacy: []model.CapacityNativeWorkerLegacyController{}}
+	out.workloads = map[string]nativeMemberWorkloadCurrent{}
 	ok := false
 	defer func() {
 		if !ok {
@@ -311,6 +314,16 @@ func nativeMemberInstallerReadSemanticPhase(reader nativeMemberInstallerSemantic
 		lineage, until, e := nativeMemberInstallerWorkloadNamespaceObjects(ns, collections["deployments"], collections["replicasets"], collections["pods"], catalogs, contracts, set.now)
 		if e != nil || !until.After(set.now) {
 			return zero, errNativeMember
+		}
+		workloads, e := nativeMemberInstallerWorkloadCurrentObjects(ns, collections["deployments"], collections["replicasets"], collections["pods"], catalogs, contracts, set.index.ObservedAt)
+		if e != nil {
+			return zero, e
+		}
+		for id, current := range workloads {
+			if _, exists := out.workloads[id]; exists {
+				return zero, errNativeMember
+			}
+			out.workloads[id] = current
 		}
 		set.until = nativeMemberMin(set.until, until)
 		for sha, controllers := range lineage {

@@ -61,7 +61,10 @@ func nativeMemberRevisionText(s string) bool {
 // The existing exact PodContract is kept, except Image is supplied by an
 // immutable approved identity. Every other field must equal the stable pin.
 func nativeMemberRevisionContractValid(c model.CapacityNativeWorkerMemberPodContract, image bool) bool {
-	if !nativeMemberRevisionText(c.ID) || !nativeMemberRevisionDNSLabel.MatchString(c.Namespace) || !strings.HasPrefix(c.DeploymentName, "nw-") || !nativeMemberRevisionDNSLabel.MatchString(c.DeploymentName) || !nativeMemberRevisionUUID(c.DeploymentUID) || len(c.Selector) < 1 || len(c.Selector) > 32 || c.Environment == nil || len(c.Environment) > 64 || c.MinReplicas < 1 || c.MaxReplicas < c.MinReplicas || c.MaxReplicas > 4 || !nativeMemberRevisionDNSLabel.MatchString(c.ServiceAccount) || !nativeMemberRevisionDNSLabel.MatchString(c.Container) || !nativeMemberRevisionText(c.Command) || !strings.HasPrefix(c.Command, "/") || !nativeMemberRevisionText(c.ProjectionDir) || !strings.HasPrefix(c.ProjectionDir, "/") || !nativeMemberRevisionDNSLabel.MatchString(c.ProjectionVolume) || !nativeMemberRevisionDNSLabel.MatchString(c.AdmissionSecret) || !nativeMemberRevisionText(c.AdmissionKey) {
+	if c.ZeroIdle && c.MinReplicas != 0 || !c.ZeroIdle && c.MinReplicas < 1 || c.MaxReplicas < 1 {
+		return false
+	}
+	if !nativeMemberRevisionText(c.ID) || !nativeMemberRevisionDNSLabel.MatchString(c.Namespace) || !strings.HasPrefix(c.DeploymentName, "nw-") || !nativeMemberRevisionDNSLabel.MatchString(c.DeploymentName) || !nativeMemberRevisionUUID(c.DeploymentUID) || len(c.Selector) < 1 || len(c.Selector) > 32 || c.Environment == nil || len(c.Environment) > 64 || c.MaxReplicas < c.MinReplicas || c.MaxReplicas > 4 || !nativeMemberRevisionDNSLabel.MatchString(c.ServiceAccount) || !nativeMemberRevisionDNSLabel.MatchString(c.Container) || !nativeMemberRevisionText(c.Command) || !strings.HasPrefix(c.Command, "/") || !nativeMemberRevisionText(c.ProjectionDir) || !strings.HasPrefix(c.ProjectionDir, "/") || !nativeMemberRevisionDNSLabel.MatchString(c.ProjectionVolume) || !nativeMemberRevisionDNSLabel.MatchString(c.AdmissionSecret) || !nativeMemberRevisionText(c.AdmissionKey) {
 		return false
 	}
 	if image {

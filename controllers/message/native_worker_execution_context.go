@@ -22,6 +22,7 @@ type NativeWorkerExecutionScope struct {
 	RegistryWriter        *capacity.NativeWorkerRPCClient
 	ProviderMutations     map[string]*capacity.NativeWorkerRPCClient
 	Members               *repository.CapacityNativeWorkerMemberStore
+	ProfileTransitions    *repository.CapacityNativeWorkerProfileTransitionStore
 }
 
 func (NativeWorkerExecutionScope) String() string     { return "[private Native worker execution scope]" }

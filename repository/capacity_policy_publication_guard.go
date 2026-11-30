@@ -131,6 +131,15 @@ func guardCapacityPolicyPublicationTx(ctx context.Context, tx *sql.Tx, namespace
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		// The independent workload owner shares this dispatch dimension even
+		// before a VM Attempt exists. A policy publication cannot hide one of
+		// its possible sends by changing manifest ID, epoch or active flag.
+		if err := guardWorkloadPolicyPublicationTx(ctx, tx, scope); err != nil {
+			return err
+		}
+		if err := guardNativeProfilePolicyPublicationTx(ctx, tx, scope); err != nil {
+			return err
+		}
 	}
 	if _, err := capacityPolicyPublicationRows(ctx, tx, namespace, name, true); err != nil {
 		return err

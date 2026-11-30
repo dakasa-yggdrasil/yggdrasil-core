@@ -10,7 +10,7 @@ import (
 )
 
 func TestNativeMemberPermitIsOpaqueAndUsesCanonicalPrivateToken(t *testing.T) {
-	context := CapacityNativeWorkerMemberContext{Schema: CapacityNativeWorkerMemberContextSchema, PermitID: "d18736e5-d804-4350-9afe-93bce5dd8ef1", Node: &CapacityNativeWorkerMemberNode{Name: "nw-test", UID: "7b20ad61-859a-4eb6-a130-9fbafdc28e4b"}}
+	context := CapacityNativeWorkerMemberContext{Schema: CapacityNativeWorkerMemberContextSchema, PermitID: "d18736e5-d804-4350-9afe-93bce5dd8ef1", Node: &CapacityNativeWorkerMemberNode{Name: "nw-test", UID: "7b20ad61-859a-4eb6-a130-9fbafdc28e4b"}, WorkloadRevision: &CapacityNativeWorkerRevisionSeal{RevisionSHA256: "original-revision"}, WorkloadDownProof: &CapacityNativeWorkerWorkloadDownProof{RosterSHA256: "original-roster"}}
 	token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{255}, 32))
 	permit, e := NewCapacityNativeWorkerMemberPermit(context, token)
 	if e != nil {
@@ -46,8 +46,12 @@ func TestNativeMemberPermitIsOpaqueAndUsesCanonicalPrivateToken(t *testing.T) {
 	}
 	context.Node.Name = "mutated-input"
 	original.Node.Name = "mutated-copy"
+	context.WorkloadRevision.RevisionSHA256 = "mutated-input-revision"
+	context.WorkloadDownProof.RosterSHA256 = "mutated-input-roster"
+	original.WorkloadRevision.RevisionSHA256 = "mutated-output-revision"
+	original.WorkloadDownProof.RosterSHA256 = "mutated-output-roster"
 	copy, e := permit.PublicContext()
-	if e != nil || copy.Node.Name != "nw-test" {
+	if e != nil || copy.Node.Name != "nw-test" || copy.WorkloadRevision.RevisionSHA256 != "original-revision" || copy.WorkloadDownProof.RosterSHA256 != "original-roster" {
 		t.Fatal("context aliases changed private permit")
 	}
 	for _, bad := range []string{"", strings.Repeat("!", 43), strings.Repeat("a", 43) + "=", strings.Repeat("a", 42), strings.Repeat("a", 42) + "B", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{255}, 32))} {

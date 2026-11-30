@@ -38,16 +38,19 @@ type NativeWorkerMemberRuntime interface {
 }
 
 type NativeWorkerMemberStoreConfig struct {
-	Workers         CapacityNativeWorkerStore
-	Policy          model.Manifest
-	Runtime         NativeWorkerMemberRuntime
-	Abort           *CapacityNativeWorkerAbortStore
-	Authority       capacity.NativeWorkerMemberAuthority
-	Key             []byte
-	Enabled         bool
-	ScopeSHA256     string
-	PrepareProvider NativeWorkerMemberPrepareProviderFunc
-	Network         *NativeWorkerConcreteNetworkRuntime
+	Workers                 CapacityNativeWorkerStore
+	Policy                  model.Manifest
+	Runtime                 NativeWorkerMemberRuntime
+	Abort                   *CapacityNativeWorkerAbortStore
+	Authority               capacity.NativeWorkerMemberAuthority
+	Key                     []byte
+	Enabled                 bool
+	ScopeSHA256             string
+	PrepareProvider         NativeWorkerMemberPrepareProviderFunc
+	PrepareAdmittedProvider NativeWorkerMemberPrepareAdmittedProviderFunc
+	RetirementReader        NativeWorkerAdmittedRetirementReadRuntime
+	Network                 NativeWorkerMemberNetworkRuntime
+	ProfileTransitions      *CapacityNativeWorkerProfileTransitionStore
 }
 
 func (NativeWorkerMemberStoreConfig) String() string {
@@ -58,26 +61,49 @@ func (NativeWorkerMemberStoreConfig) MarshalJSON() ([]byte, error) { return nil,
 
 type CapacityNativeWorkerMemberStore struct{ state *nativeMemberStoreState }
 type nativeMemberStoreState struct {
-	mu              sync.RWMutex
-	closed          bool
-	sealed          atomic.Bool
-	readMu          sync.Mutex
-	readActive      int
-	readIdle        chan struct{}
-	key             []byte
-	workers         CapacityNativeWorkerStore
-	policy          model.Manifest
-	scope           string
-	runtime         NativeWorkerMemberRuntime
-	abort           *CapacityNativeWorkerAbortStore
-	authority       capacity.NativeWorkerMemberAuthority
-	prepareProvider NativeWorkerMemberPrepareProviderFunc
-	network         *NativeWorkerConcreteNetworkRuntime
+	mu                      sync.RWMutex
+	closed                  bool
+	sealed                  atomic.Bool
+	receivingJoined         atomic.Bool
+	readMu                  sync.Mutex
+	readActive              int
+	readIdle                chan struct{}
+	key                     []byte
+	workers                 CapacityNativeWorkerStore
+	policy                  model.Manifest
+	scope                   string
+	runtime                 NativeWorkerMemberRuntime
+	abort                   *CapacityNativeWorkerAbortStore
+	authority               capacity.NativeWorkerMemberAuthority
+	prepareProvider         NativeWorkerMemberPrepareProviderFunc
+	prepareAdmittedProvider NativeWorkerMemberPrepareAdmittedProviderFunc
+	retirementReader        NativeWorkerAdmittedRetirementReadRuntime
+	retirementMu            sync.Mutex
+	retirementLoans         map[string]nativeMemberRetirementLoan
+	network                 NativeWorkerMemberNetworkRuntime
+	profileTransitions      *CapacityNativeWorkerProfileTransitionStore
 }
 
 // Protected installed port. It resolves the exact original catalog before a
 // durable dispatch; its returned closure performs one synchronous SDK call.
 type NativeWorkerMemberPrepareProviderFunc func(context.Context, model.CapacityNativeWorkerAttempt, model.CapacityNativeWorkerAbortPermit) (func() error, error)
+
+// The admitted provider port has its own Source context and callback resource.
+// The returned closure performs one synchronous public destroy_native_worker
+// call with admitted_retirement_v1 Input, after its durable SQL barrier.
+type NativeWorkerMemberPrepareAdmittedProviderFunc func(context.Context, model.CapacityNativeWorkerAttempt, model.CapacityNativeWorkerAdmittedRetirementContext) (func() error, error)
+
+type NativeWorkerAdmittedRetirementReadRuntime interface {
+	SourceCommit() string
+	ObserveAdmittedRetirement(context.Context, model.Manifest, model.CapacityNativeWorkerAttempt) (model.CapacityNativeWorkerAbortObservation, error)
+}
+
+// Protected Go port; the file-backed production constructor still accepts
+// only the concrete installed network runtime. It is never decoded from JSON.
+type NativeWorkerMemberNetworkRuntime interface {
+	NativeWorkerNetworkRuntime
+	RequestNetworkMutation(context.Context, model.Manifest, string, uuid.UUID) (capacity.NativeWorkerNetworkRPCMutationResult, error)
+}
 
 func (CapacityNativeWorkerMemberStore) String() string               { return "[private native member store]" }
 func (s CapacityNativeWorkerMemberStore) GoString() string           { return s.String() }
@@ -104,6 +130,30 @@ func newCapacityNativeWorkerMemberStore(c NativeWorkerMemberStoreConfig, source 
 	}
 	store := &CapacityNativeWorkerMemberStore{state: &nativeMemberStoreState{key: append([]byte(nil), c.Key...), workers: c.Workers, policy: policy, scope: c.ScopeSHA256, runtime: c.Runtime, abort: c.Abort, authority: own, prepareProvider: c.PrepareProvider, network: c.Network}}
 	store.state.workers.Members = store
+	store.state.prepareAdmittedProvider = c.PrepareAdmittedProvider
+	store.state.retirementReader = c.RetirementReader
+	store.state.retirementLoans = map[string]nativeMemberRetirementLoan{}
+	if c.ProfileTransitions != nil {
+		profile := c.ProfileTransitions.state
+		if profile == nil || profile.life == nil || p.NativeWorkerLifecycleBinding.ProfileTransition == nil ||
+			profile.life.db != c.Workers.Capacity.DB || profile.life.policy.ID != policy.ID || profile.life.policy.Checksum != policy.Checksum || profile.life.source != source {
+			clear(store.state.key)
+			return nil, ErrCapacityDisabled
+		}
+		// Link the two protected constructors exactly once, before either store
+		// has a borrower. No JSON/RPC can install this pointer or replace it
+		// after a workflow/callback has started using the runtime graph.
+		store.state.profileTransitions = c.ProfileTransitions
+		store.state.workers.profileTransitions = c.ProfileTransitions
+		profile.life.mu.Lock()
+		if *profile.life.closed || *profile.life.sealed || *profile.life.active != 0 || profile.life.workers.Members != nil {
+			profile.life.mu.Unlock()
+			clear(store.state.key)
+			return nil, ErrCapacityDisabled
+		}
+		profile.life.workers.Members = store
+		profile.life.mu.Unlock()
+	}
 	return store, nil
 }
 func (s *CapacityNativeWorkerMemberStore) Close() error {
@@ -112,6 +162,17 @@ func (s *CapacityNativeWorkerMemberStore) Close() error {
 	}
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
+	s.state.retirementMu.Lock()
+	for _, loan := range s.state.retirementLoans {
+		loan.state.mu.Lock()
+		pending := !*loan.state.closed || *loan.state.active != 0
+		loan.state.mu.Unlock()
+		if pending {
+			s.state.retirementMu.Unlock()
+			return ErrCapacityNativeReturnPending
+		}
+	}
+	s.state.retirementMu.Unlock()
 	s.state.closed = true
 	clear(s.state.key)
 	s.state.key = nil
@@ -123,6 +184,11 @@ func (s *CapacityNativeWorkerMemberStore) Close() error {
 func (s *CapacityNativeWorkerMemberStore) Seal() {
 	if s != nil && s.state != nil {
 		s.state.sealed.Store(true)
+		s.state.retirementMu.Lock()
+		for _, loan := range s.state.retirementLoans {
+			loan.stop()
+		}
+		s.state.retirementMu.Unlock()
 	}
 }
 func (s *CapacityNativeWorkerMemberStore) acquire() (*nativeMemberStoreState, error) {
@@ -143,26 +209,28 @@ type nativeMemberCipher struct {
 	Ciphertext []byte `json:"ciphertext"`
 }
 type nativeMemberPlanIdentity struct {
-	Schema         string    `json:"schema"`
-	PlanID         uuid.UUID `json:"plan_id"`
-	AttemptID      uuid.UUID `json:"attempt_id"`
-	PolicyID       uuid.UUID `json:"policy_id"`
-	PolicyChecksum string    `json:"policy_checksum"`
-	Namespace      string    `json:"namespace"`
-	Kind           string    `json:"kind"`
-	Mode           string    `json:"mode"`
-	SubjectUID     string    `json:"subject_uid"`
-	SourceCommit   string    `json:"source_commit"`
-	BirthSHA256    string    `json:"birth_sha256"`
-	Generation     int64     `json:"generation"`
-	Fence          int64     `json:"fence"`
-	ParentNotAfter time.Time `json:"parent_not_after"`
-	ParentKind     string    `json:"parent_kind"`
-	RealmUID       string    `json:"realm_uid"`
-	PoolUID        string    `json:"pool_uid"`
-	Epoch          int64     `json:"epoch"`
-	ExecutorID     string    `json:"executor_id"`
-	WorkflowID     uuid.UUID `json:"workflow_id"`
+	Schema         string                                              `json:"schema"`
+	PlanID         uuid.UUID                                           `json:"plan_id"`
+	AttemptID      uuid.UUID                                           `json:"attempt_id"`
+	PolicyID       uuid.UUID                                           `json:"policy_id"`
+	PolicyChecksum string                                              `json:"policy_checksum"`
+	Namespace      string                                              `json:"namespace"`
+	Kind           string                                              `json:"kind"`
+	Mode           string                                              `json:"mode"`
+	SubjectUID     string                                              `json:"subject_uid"`
+	SourceCommit   string                                              `json:"source_commit"`
+	BirthSHA256    string                                              `json:"birth_sha256"`
+	Generation     int64                                               `json:"generation"`
+	Fence          int64                                               `json:"fence"`
+	ParentNotAfter time.Time                                           `json:"parent_not_after"`
+	ParentKind     string                                              `json:"parent_kind"`
+	RealmUID       string                                              `json:"realm_uid"`
+	PoolUID        string                                              `json:"pool_uid"`
+	Epoch          int64                                               `json:"epoch"`
+	ExecutorID     string                                              `json:"executor_id"`
+	WorkflowID     uuid.UUID                                           `json:"workflow_id"`
+	AdmittedParent *model.CapacityNativeWorkerAdmittedRetirementParent `json:"admitted_parent,omitempty"`
+	ProfileParent  *nativeProfileRetirementParent                      `json:"profile_parent,omitempty"`
 }
 type nativeMemberPlanRecord struct {
 	Identity                  nativeMemberPlanIdentity                     `json:"identity"`
@@ -177,16 +245,28 @@ type nativeMemberPlanRecord struct {
 	NetworkDispatchStartedAt  *time.Time                                   `json:"network_dispatch_started_at,omitempty"`
 }
 type nativeMemberRecord struct {
-	Context               model.CapacityNativeWorkerMemberContext      `json:"context"`
-	State                 string                                       `json:"state"`
-	Revision              int64                                        `json:"revision"`
-	SeedID                uuid.UUID                                    `json:"seed_id"`
-	Facts                 *capacity.NativeWorkerMemberFacts            `json:"facts,omitempty"`
-	Original              *nativeMemberCipher                          `json:"original,omitempty"`
-	SettlementTokenSHA256 string                                       `json:"settlement_token_sha256,omitempty"`
-	Observed              *model.CapacityNativeWorkerMemberObservation `json:"observed,omitempty"`
-	DispatchStartedAt     *time.Time                                   `json:"dispatch_started_at,omitempty"`
-	RedeemedAt            *time.Time                                   `json:"redeemed_at,omitempty"`
+	Context               model.CapacityNativeWorkerMemberContext              `json:"context"`
+	State                 string                                               `json:"state"`
+	Revision              int64                                                `json:"revision"`
+	SeedID                uuid.UUID                                            `json:"seed_id"`
+	Facts                 *capacity.NativeWorkerMemberFacts                    `json:"facts,omitempty"`
+	Original              *nativeMemberCipher                                  `json:"original,omitempty"`
+	SettlementTokenSHA256 string                                               `json:"settlement_token_sha256,omitempty"`
+	Observed              *model.CapacityNativeWorkerMemberObservation         `json:"observed,omitempty"`
+	DispatchStartedAt     *time.Time                                           `json:"dispatch_started_at,omitempty"`
+	RedeemedAt            *time.Time                                           `json:"redeemed_at,omitempty"`
+	ProviderContext       *model.CapacityNativeWorkerAdmittedRetirementContext `json:"provider_context,omitempty"`
+	RetirementEvidence    *nativeMemberAdmittedRetirementEvidence              `json:"retirement_evidence,omitempty"`
+	ProfileClaim          *model.CapacityNativeWorkerProfileTransitionClaim    `json:"profile_claim,omitempty"`
+}
+
+// The order is fixed for ProviderContext.CapacityEvidenceSHA256. This does not
+// claim prices/absence from a counter; actual protected demand and the SAME
+// independently verified workload cut are retained beside the effect context.
+type nativeMemberAdmittedRetirementEvidence struct {
+	Assessment             model.CapacityAssessment `json:"assessment"`
+	OriginalDecisionSHA256 string                   `json:"original_decision_sha256"`
+	WorkloadSnapshotSHA256 string                   `json:"workload_snapshot_sha256"`
 }
 type nativeMemberReadRecord struct {
 	ReadID          uuid.UUID           `json:"read_id"`

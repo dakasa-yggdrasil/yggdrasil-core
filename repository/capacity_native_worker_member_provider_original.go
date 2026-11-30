@@ -88,10 +88,14 @@ func nativeMemberProviderRequestID(id string, hcloud bool) bool {
 }
 
 func nativeMemberProviderPhysicalBound(a model.CapacityNativeWorkerAttempt, c model.CapacityNativeWorkerAbortPermit) bool {
-	if a.Physical == nil || a.Physical.CreatedAt.IsZero() || !a.Physical.CreatedAt.Equal(c.Physical.CreatedAt) {
+	return nativeMemberProviderPhysicalMatches(a, c.Physical)
+}
+
+func nativeMemberProviderPhysicalMatches(a model.CapacityNativeWorkerAttempt, expected model.CapacityNativeWorkerPhysical) bool {
+	if a.Physical == nil || a.Physical.CreatedAt.IsZero() || !a.Physical.CreatedAt.Equal(expected.CreatedAt) {
 		return false
 	}
-	physical, actual := c.Physical, *a.Physical
+	physical, actual := expected, *a.Physical
 	physical.CreatedAt, actual.CreatedAt = time.Time{}, time.Time{}
 	if physical != actual || physical.Region == "" || physical.Region != a.Region ||
 		!capacity.ValidDigest(physical.PhysicalSpecSHA256) || physical.PhysicalSpecSHA256 != a.PhysicalSpecSHA256 ||
@@ -145,28 +149,34 @@ func nativeMemberProviderOriginalComplete(r nativeWorkerAbortRecord) bool {
 	default:
 		return false
 	}
-	switch a.Provider {
+	return nativeMemberProviderPayloadComplete(a.Provider, a.ID.String(), c.PermitID.String(), original.OriginalReturn)
+}
+
+// Only payload framing is shared. Each caller must first validate its OWN
+// authority family, bearer, parent, immutable context and physical target.
+func nativeMemberProviderPayloadComplete(provider, attemptID, permitID string, raw []byte) bool {
+	switch provider {
 	case "aws":
 		var wire nativeMemberAWSDeleteOriginal
 		defer func() { clear(wire.Body) }()
-		if !nativeMemberProviderDecode(original.OriginalReturn, &wire,
+		if !nativeMemberProviderDecode(raw, &wire,
 			"schema", "attempt_id", "permit_id", "action", "http_status", "request_id", "transport_completed", "body") {
 			return false
 		}
 		return wire.Schema == "aws_native_worker_delete_original_return_v1" &&
-			wire.AttemptID == a.ID.String() && wire.PermitID == c.PermitID.String() &&
+			wire.AttemptID == attemptID && wire.PermitID == permitID &&
 			wire.Action == "TerminateInstances" && wire.HTTPStatus >= 100 && wire.HTTPStatus <= 599 &&
 			wire.TransportCompleted && wire.Body != nil && len(wire.Body) <= nativeMemberProviderBodyLimit &&
 			(wire.RequestID == "" || nativeMemberProviderRequestID(wire.RequestID, false))
 	case "hetzner":
 		var wire nativeMemberHCloudDeleteOriginal
 		defer func() { clear(wire.Body) }()
-		if !nativeMemberProviderDecode(original.OriginalReturn, &wire,
+		if !nativeMemberProviderDecode(raw, &wire,
 			"schema", "attempt_id", "http_status", "request_id", "request_id_observed", "transport_completed", "body") {
 			return false
 		}
 		return wire.Schema == "hcloud_native_worker_delete_original_return_v1" &&
-			wire.AttemptID == a.ID.String() && wire.HTTPStatus >= 100 && wire.HTTPStatus <= 599 &&
+			wire.AttemptID == attemptID && wire.HTTPStatus >= 100 && wire.HTTPStatus <= 599 &&
 			wire.TransportCompleted && wire.Body != nil && len(wire.Body) <= nativeMemberProviderBodyLimit &&
 			(!wire.RequestIDObserved && wire.RequestID == "" || wire.RequestIDObserved && nativeMemberProviderRequestID(wire.RequestID, true))
 	}

@@ -78,12 +78,13 @@ removed to make shutdown pass. This guard is bounded to 100000 rows per original
 family and is not a throughput or scale qualification. Inventory-only cleanup
 ReadIDs remain durable and do not invent an expected configz body.
 
-Admitted retirement, NoNode member cleanup and profile handoff are not installed
-by this slice. In particular the installer verifier/read port is still missing;
-a literal Authority file, Source marker or copied403 cannot qualify current
-enforcement/coverage. Its incomplete result holds before paid creation and
-placement/admission. No fallback to a legacy cloud destroy, generic Node CRUD,
-readonly mount or reused admission server exists.
+ADR-0151 covered never-admitted cleanup without the later admitted retirement
+and profile handoff paths. Admitted retirement has its own authority under
+[ADR-0154](../adr/0154-retire-admitted-native-workers-with-an-owned-shrink-parent.md).
+The optional [profile transition](../adr/0156-own-native-profile-transitions-with-one-durable-parent.md)
+uses that authority for incumbents, with an independent ALL-Node inventory and
+one durable replacement parent. Current enforcement and coverage require the
+installed, independently qualified verifier before paid creation or admission.
 
 CI is the only test executor. The separate Members workflow accounts for every
 authored unit, real TLS ownership and PostgreSQL16/17 root from exact checkout
@@ -104,13 +105,12 @@ replace that cut. Dynamic fence arrays come only from the opaque verified result
 guest expectations, exact image/whole SDK scope and workload lineage remain the
 immutable startup snapshot.
 
-There is no production CurrentAuthority factory in this consumer change. Actual
-addon composition supplies nil, so opted-in new authorization holds. Historical
-Read, Receive, ReceiveRead and original-custody joining remain available. The
-private allocator read omits authority_protocol until the real independently
-qualified protected owner is installed; its future literal is
-native_worker_verified_current_fence_v1. SDK Complete, framing or an operator
-file cannot enable that marker.
+The original ADR-0152 consumer held new authorization without a verifier.
+Current Source supplies the protected installer composition and still requires
+independent verification for new rights. Historical Read, Receive, ReceiveRead
+and original-custody joining remain available. The private allocator read
+exposes `native_worker_verified_current_fence_v1` only with the qualified
+protected owner installed.
 
 Private AEAD seals use existing append-only Members events in the authorization
 transaction. They retain the exact context, SDK fence, four-field projection,
@@ -126,3 +126,11 @@ Approved deployment revisions still need a separate protected catalog and
 per-permit revision identity. Existing image and ReplicaSet matchers are not
 relaxed here. See [ADR-0152](../adr/0152-consume-independently-verified-current-native-authority.md)
 for the consumer, private seal and missing-verifier boundary.
+
+The optional installer inventory `existing_inputs` binds the configured server
+input and legacy agent input before enrollment. Server prepare preserves both
+original inputs and the generated server token's bytes and file identity. The
+rotation keeps the generated output inode and replaces the distinct configured
+input through a post-command CAS. The verifier joins those signed originals
+with the current token reads. Omission preserves the original enrollment wire.
+See [ADR-0159](../adr/0159-verify-pre-existing-enrollment-inputs-and-rotated-input-custody.md).

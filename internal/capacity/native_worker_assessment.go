@@ -49,6 +49,12 @@ func NativeWorkerPoolSemanticFingerprint(o *model.CapacityNativeWorkerPoolObserv
 	stable.OwnerResourceVersion, stable.CollectionResourceVersion, stable.EvidenceSHA256 = "", "", ""
 	stable.ObservedAt = time.Time{}
 	stable.Nodes = append([]model.CapacityNativeWorkerNode{}, o.Nodes...)
+	if o.AbsentRegistrations != nil {
+		stable.AbsentRegistrations = append([]model.CapacityNativeWorkerRegistryEntry{}, o.AbsentRegistrations...)
+		sort.Slice(stable.AbsentRegistrations, func(i, j int) bool {
+			return stable.AbsentRegistrations[i].NodeUID < stable.AbsentRegistrations[j].NodeUID
+		})
+	}
 	for i := range stable.Nodes {
 		n := &stable.Nodes[i]
 		n.NodeResourceVersion, n.AdmissionRegistryResourceVersion = "", ""

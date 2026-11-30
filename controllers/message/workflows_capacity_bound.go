@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
@@ -118,21 +119,30 @@ func executeCapacityBoundWorkflowStep(ctx context.Context, conn *amqp.Connection
 		return fail()
 	}
 	resolved := map[model.CapacityObservationAdapterBinding]capacityResolvedObservationAdapter{}
-	read := func(binding model.CapacityObservationAdapterBinding, op string, fixed map[string]any, out any) (string, error) {
+	var resolvedMu sync.Mutex
+	readContext := func(ctx context.Context, binding model.CapacityObservationAdapterBinding, op string, fixed map[string]any, out any) (string, error) {
+		if ctx == nil || ctx.Err() != nil {
+			return "", errCapacityBoundAssessment
+		}
 		if err := capacityDispatchFence(ctx); err != nil {
 			return "", err
 		}
+		resolvedMu.Lock()
 		a, ok := resolved[binding]
+		resolvedMu.Unlock()
 		if !ok {
 			required := []string{op}
 			if p.HPAExecutionBinding != nil && p.ExecutionEnabled && p.HPAExecutionBinding.Mode == capacity.HPALifetimeExecutionMode && binding == p.AssessmentBinding.Snapshot.Adapter && op != capacity.ObserveCurrentBirthGuard {
 				required = append(required, capacity.ObserveCurrentBirthGuard)
 			}
-			a, err = resolveCapacityObservationAdapterWithResolver(ctx, conn, db, binding, required, resolveIntegrationInstance)
-			if err != nil {
-				return "", err
+			resolvedAdapter, resolveErr := resolveCapacityObservationAdapterWithResolver(ctx, conn, db, binding, required, resolveIntegrationInstance)
+			if resolveErr != nil {
+				return "", resolveErr
 			}
+			a = resolvedAdapter
+			resolvedMu.Lock()
 			resolved[binding] = a
+			resolvedMu.Unlock()
 		}
 		if err := capacityDispatchFence(ctx); err != nil {
 			return "", err
@@ -177,8 +187,11 @@ func executeCapacityBoundWorkflowStep(ctx context.Context, conn *amqp.Connection
 		}
 		return r.Status, nil
 	}
+	read := func(binding model.CapacityObservationAdapterBinding, op string, fixed map[string]any, out any) (string, error) {
+		return readContext(ctx, binding, op, fixed, out)
+	}
 	if p.NativeWorkerPoolBinding != nil {
-		return executeCapacityNativeWorkerBoundStep(ctx, conn, db, policy, p, wf, result, read, fail)
+		return executeCapacityNativeWorkerBoundStep(ctx, conn, db, policy, p, wf, result, read, fail, readContext)
 	}
 	b := p.AssessmentBinding
 	if admissionOnly {

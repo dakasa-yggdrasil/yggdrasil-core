@@ -155,15 +155,27 @@ func (h *nativeMemberInstallerHTTP) custody(ctx context.Context, c model.Capacit
 	if !nativeMemberCustodySHA(d.sha256) || c.CoreSourceCommit != d.CoreSourceCommit || c.Observer.SourceCommit != d.KubernetesSourceCommit || c.RealmUID != d.RealmUID || c.PoolUID != d.PoolUID || c.Owner != d.Owner || c.Epoch != d.Epoch || !nativeMemberCustodySHA(c.Observer.ScopeSHA256) || c.NotAfter.IsZero() || c.NotAfter.Location() != time.UTC || now.Before(h.clientLeaf.NotBefore) || !now.Before(h.clientLeaf.NotAfter) {
 		return zero, errNativeMember
 	}
-	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	contextSHA := nativeMemberDigest(c)
-	if !nativeMemberCustodySHA(contextSHA) {
+	return h.custodyContextSHA(ctx, nativeMemberDigest(c), c.Epoch, c.Observer.ScopeSHA256, projectionSHA)
+}
+
+// Private common transport for an already authenticated typed context. This
+// accepts no VM/Creator alias and never selects latest; both wrappers use the
+// same immutable signed tuple and physical-original verification.
+func (h *nativeMemberInstallerHTTP) custodyContextSHA(ctx context.Context, contextSHA string, epoch int64, scopeSHA, projectionSHA string) (nativeMemberInstallerCustodyResponse, error) {
+	var zero nativeMemberInstallerCustodyResponse
+	if h == nil || h.closed == nil || h.closed.Load() || h.client == nil || h.origin == nil || h.clientLeaf == nil || ctx == nil || ctx.Err() != nil || !nativeMemberCustodySHA(contextSHA) || !nativeMemberCustodySHA(scopeSHA) || !nativeMemberCustodySHA(projectionSHA) || epoch != h.descriptor.Epoch {
 		return zero, errNativeMember
 	}
+	d := h.descriptor
+	now := time.Now().UTC()
+	if !nativeMemberCustodySHA(d.sha256) || now.Before(h.clientLeaf.NotBefore) || !now.Before(h.clientLeaf.NotAfter) {
+		return zero, errNativeMember
+	}
+	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	u := *h.origin
 	u.Path = nativeMemberInstallerCustodyPath
-	q := url.Values{"context_sha256": {contextSHA}, "epoch": {strconv.FormatInt(c.Epoch, 10)}, "projection_sha256": {projectionSHA}}
+	q := url.Values{"context_sha256": {contextSHA}, "epoch": {strconv.FormatInt(epoch, 10)}, "projection_sha256": {projectionSHA}}
 	u.RawQuery = q.Encode()
 	req, e := http.NewRequestWithContext(bounded, http.MethodGet, u.String(), nil)
 	if e != nil {
@@ -197,7 +209,7 @@ func (h *nativeMemberInstallerHTTP) custody(ctx context.Context, c model.Capacit
 	if e != nil || nativeMemberRawSHA(peer.Raw) != d.Transport.ServerCertificateSHA256 || !nativeMemberInstallerURI(peer, nativeMemberInstallerSystemURI) {
 		return zero, errNativeMember
 	}
-	verified, e := nativeMemberVerifyCustody(raw, nativeMemberCustodyExpected{DescriptorSHA256: d.sha256, ContextSHA256: contextSHA, ScopeSHA256: c.Observer.ScopeSHA256, ProjectionSHA256: projectionSHA, Epoch: c.Epoch, PublicKey: d.CustodyPublicKey, Now: completedAt, MaxAge: time.Duration(d.MaxOriginalAgeSeconds) * time.Second})
+	verified, e := nativeMemberVerifyCustody(raw, nativeMemberCustodyExpected{DescriptorSHA256: d.sha256, ContextSHA256: contextSHA, ScopeSHA256: scopeSHA, ProjectionSHA256: projectionSHA, Epoch: epoch, PublicKey: d.CustodyPublicKey, Now: completedAt, MaxAge: time.Duration(d.MaxOriginalAgeSeconds) * time.Second})
 	if e != nil {
 		return zero, errNativeMember
 	}

@@ -50,6 +50,18 @@
     },
     {
       "build_constraint": "default",
+      "file": "controllers/httpapi/capacity_native_worker_admitted_retirement.go",
+      "function": "nativeWorkerAdmittedRetirementPath",
+      "line": 18
+    },
+    {
+      "build_constraint": "default",
+      "file": "controllers/httpapi/capacity_native_worker_admitted_retirement.go",
+      "function": "serveNativeWorkerAdmittedRetirementRequest",
+      "line": 26
+    },
+    {
+      "build_constraint": "default",
       "file": "controllers/httpapi/capacity_native_worker_attempts.go",
       "function": "nativeWorkerAttemptPath",
       "line": 27
@@ -86,6 +98,12 @@
     },
     {
       "build_constraint": "default",
+      "file": "controllers/httpapi/capacity_native_worker_profile_transition.go",
+      "function": "nativeWorkerProfileTransitionPath",
+      "line": 18
+    },
+    {
+      "build_constraint": "default",
       "file": "controllers/httpapi/contact_phone.go",
       "function": "phoneProfileExemptPath",
       "line": 25
@@ -106,19 +124,19 @@
       "build_constraint": "default",
       "file": "controllers/httpapi/server.go",
       "function": "requiresAuthenticatedConsoleRequest",
-      "line": 1232
+      "line": 1240
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/server.go",
       "function": "mfaEnrollmentExemptPath",
-      "line": 1282
+      "line": 1290
     },
     {
       "build_constraint": "default",
       "file": "controllers/httpapi/server.go",
       "function": "requiresAuthenticatedConsoleAPI",
-      "line": 1309
+      "line": 1317
     },
     {
       "build_constraint": "default",

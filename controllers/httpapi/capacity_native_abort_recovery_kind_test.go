@@ -20,7 +20,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -171,20 +170,20 @@ func runCapacityNativeAbortKindHTTP(t *testing.T, frontend, quarantine bool) {
 		defer core.Close()
 	}
 	machineToken, eventToken, foreignToken := uuid.NewString()+uuid.NewString(), uuid.NewString()+uuid.NewString(), uuid.NewString()+uuid.NewString()
-	port, health := nativeKindFreePort(t), nativeKindFreePort(t)
 	logFile, e := os.Create(filepath.Join(t.TempDir(), "paired-adapter-private.log"))
 	if e != nil {
 		t.Fatal("private main log unavailable")
 	}
 	defer logFile.Close()
 	process := exec.CommandContext(ctx, binary)
-	process.Env = append(os.Environ(), "YGGDRASIL_TRANSPORT=http", "ADAPTER_PORT="+strconv.Itoa(port), "HEALTHCHECK_PORT="+strconv.Itoa(health), "YGGDRASIL_CORE_URL="+core.URL, "YGGDRASIL_RUN_TOKEN="+eventToken, "SSL_CERT_FILE="+nativeCoreResultTrust(t, core))
+	process.Env = append(os.Environ(), "YGGDRASIL_TRANSPORT=http", "ADAPTER_PORT=0", "HEALTHCHECK_PORT=0", "YGGDRASIL_CORE_URL="+core.URL, "YGGDRASIL_RUN_TOKEN="+eventToken, "SSL_CERT_FILE="+nativeCoreResultTrust(t, core))
 	process.Stdout, process.Stderr = logFile, logFile
 	if process.Start() != nil {
 		t.Fatal("actual paired adapter main unavailable")
 	}
-	defer func() { _ = process.Process.Kill(); _ = process.Wait() }()
-	adapterURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+	adapterProcess := nativeKindTrackProcess(process)
+	defer adapterProcess.stop()
+	adapterURL := nativeKindBoundAdapterURL(t, ctx, adapterProcess)
 	var describe model.AdapterDescribeResponse
 	nativeKindAwait(t, ctx, func() bool {
 		request, _ := http.NewRequestWithContext(ctx, http.MethodPost, adapterURL+"/rpc/describe", strings.NewReader("{}"))

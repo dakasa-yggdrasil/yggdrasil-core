@@ -76,7 +76,7 @@ func (s *CapacityNativeWorkerMemberStore) removeRetirementNetwork(ctx context.Co
 	return nil
 }
 
-func (st *nativeMemberStoreState) joinedMemberEffectsTx(ctx context.Context, tx *sql.Tx, planID uuid.UUID, now time.Time) error {
+func (st *nativeMemberStoreState) joinedMemberEffectsTx(ctx context.Context, tx *sql.Tx, planID uuid.UUID, actual model.CapacityNativeWorkerAttempt, now time.Time) error {
 	rows, e := tx.QueryContext(ctx, `SELECT CASE WHEN octet_length(record::text)<=8388608 THEN record END FROM public.capacity_native_worker_member_permits WHERE plan_id=$1 ORDER BY id FOR UPDATE`, planID)
 	if e != nil {
 		return e
@@ -96,6 +96,12 @@ func (st *nativeMemberStoreState) joinedMemberEffectsTx(ctx context.Context, tx 
 		}
 		if r.SettlementTokenSHA256 == "" {
 			if r.DispatchStartedAt != nil {
+				return errNativeMember
+			}
+			continue
+		}
+		if r.ProviderContext != nil {
+			if r.Context.AttemptID != actual.ID.String() || !st.admittedOriginalComplete(actual, r) {
 				return errNativeMember
 			}
 			continue
@@ -166,7 +172,7 @@ func (s *CapacityNativeWorkerMemberStore) finishRetirement(ctx context.Context, 
 		if e = nativeMemberRetirementFenceTx(ctx, tx, policy, actual, now); e != nil {
 			return e
 		}
-		if e = st.joinedMemberEffectsTx(ctx, tx, planID, now); e != nil {
+		if e = st.joinedMemberEffectsTx(ctx, tx, planID, actual, now); e != nil {
 			return e
 		}
 		original, e := abortLoadTx(ctx, tx, policy, plan.ProviderPermitID)

@@ -44,14 +44,22 @@ func (st *nativeMemberStoreState) collectFacts(ctx context.Context, a model.Capa
 		return st.runtime.Facts(ctx, a, c)
 	}
 	var out capacity.NativeWorkerMemberFacts
-	if st.abort == nil {
+	if st.abort == nil && (c.Mode != "admitted" || st.retirementReader == nil) {
 		return out, ErrCapacityDisabled
 	}
 	observed, e := st.runtime.Observe(ctx, a, c)
 	if e != nil {
 		return out, e
 	}
-	_, absence, e := st.abort.observe(ctx, st.policy, a.ID)
+	var absence model.CapacityNativeWorkerAbortObservation
+	if c.Mode == "admitted" {
+		if st.retirementReader == nil {
+			return out, ErrCapacityDisabled
+		}
+		absence, e = st.retirementReader.ObserveAdmittedRetirement(ctx, st.policy, a)
+	} else {
+		_, absence, e = st.abort.observe(ctx, st.policy, a.ID)
+	}
 	if e != nil {
 		return out, e
 	}

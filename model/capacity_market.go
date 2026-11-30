@@ -263,10 +263,20 @@ func decodeCapacityMarketJSON(raw []byte, out any) error {
 			seen := map[string]bool{}
 			for d.More() {
 				if delim == '{' {
+					start := d.InputOffset()
 					key, e := d.Token()
 					s, ok := key.(string)
 					if e != nil || !ok || !capacityMarketJSONKey.MatchString(s) || seen[s] {
 						return fmt.Errorf("duplicate capacity market JSON field")
+					}
+					// Only the new optional pool fields need this additional literal
+					// check. Inspect ORIGINAL RPC bytes before maps normalize aliases;
+					// every legacy key and all values keep their previous framing.
+					if s == "absent_registrations" || s == "profile_inventory" {
+						lexeme := bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(raw[start:d.InputOffset()]), []byte(",")))
+						if !bytes.Equal(lexeme, []byte(`"`+s+`"`)) {
+							return fmt.Errorf("literal optional Native inventory key required")
+						}
 					}
 					seen[s] = true
 				}

@@ -52,7 +52,7 @@ func (nativeMemberAuthoritySealPayload) MarshalJSON() ([]byte, error) { return n
 
 func nativeMemberAuthorityLane(lane string) bool {
 	switch lane {
-	case "issue", "redeem", "phase_preflight", "reconcile", "recovery", "provider_redeem", "network_redeem", "retirement", "settlement":
+	case "issue", "redeem", "phase_preflight", "reconcile", "recovery", "provider_redeem", "network_issue", "network_redeem", "retirement", "settlement":
 		return true
 	}
 	return false

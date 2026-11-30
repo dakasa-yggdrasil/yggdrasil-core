@@ -1,6 +1,7 @@
 package addons
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -22,19 +23,20 @@ var nativeRuntimeName = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$`
 // This file is private process configuration. It contains references and pins,
 // never secret material, workflow inputs or a switch that enables execution.
 type nativeWorkerRuntimeConfig struct {
-	Schema                string                      `json:"schema"`
-	CoreSourceCommit      string                      `json:"core_source_commit"`
-	Policy                nativeWorkerPolicyPin       `json:"policy"`
-	Profiles              []nativeWorkerProfileFiles  `json:"profiles"`
-	PhaseReader           nativeWorkerRPCFiles        `json:"phase_reader"`
-	PoolReader            nativeWorkerRPCFiles        `json:"pool_reader"`
-	PoolReaderScopeSHA256 string                      `json:"pool_reader_scope_sha256"`
-	RegistryWriter        nativeWorkerRPCFiles        `json:"registry_writer"`
-	InventoryReader       nativeWorkerRPCFiles        `json:"inventory_reader"`
-	FloorReader           nativeWorkerFloorFiles      `json:"floor_reader"`
-	FloorWriter           nativeWorkerFloorFiles      `json:"floor_writer"`
-	Readiness             *nativeWorkerReadinessFiles `json:"readiness,omitempty"`
-	Members               *nativeWorkerMemberFiles    `json:"members,omitempty"`
+	Schema                string                              `json:"schema"`
+	CoreSourceCommit      string                              `json:"core_source_commit"`
+	Policy                nativeWorkerPolicyPin               `json:"policy"`
+	Profiles              []nativeWorkerProfileFiles          `json:"profiles"`
+	PhaseReader           nativeWorkerRPCFiles                `json:"phase_reader"`
+	PoolReader            nativeWorkerRPCFiles                `json:"pool_reader"`
+	PoolReaderScopeSHA256 string                              `json:"pool_reader_scope_sha256"`
+	RegistryWriter        nativeWorkerRPCFiles                `json:"registry_writer"`
+	InventoryReader       nativeWorkerRPCFiles                `json:"inventory_reader"`
+	FloorReader           nativeWorkerFloorFiles              `json:"floor_reader"`
+	FloorWriter           nativeWorkerFloorFiles              `json:"floor_writer"`
+	Readiness             *nativeWorkerReadinessFiles         `json:"readiness,omitempty"`
+	Members               *nativeWorkerMemberFiles            `json:"members,omitempty"`
+	ProfileTransition     *nativeWorkerProfileTransitionFiles `json:"profile_transition,omitempty"`
 }
 
 type nativeWorkerPolicyPin struct {
@@ -99,10 +101,11 @@ type nativeWorkerGuestFiles struct {
 }
 
 type nativeWorkerArtifactSecret struct {
-	ID          uuid.UUID `json:"id"`
-	Namespace   string    `json:"namespace"`
-	Name        string    `json:"name"`
-	ScopeSHA256 string    `json:"scope_sha256"`
+	ID          uuid.UUID                    `json:"id"`
+	Namespace   string                       `json:"namespace"`
+	Name        string                       `json:"name"`
+	ScopeSHA256 string                       `json:"scope_sha256"`
+	Renewal     *nativeArtifactRenewalConfig `json:"renewal,omitempty"`
 }
 
 func (nativeWorkerRuntimeConfig) String() string {
@@ -118,7 +121,16 @@ func nativeWorkerConfigDecode(raw []byte, source string) (nativeWorkerRuntimeCon
 	if len(raw) == 0 || len(raw) > 256<<10 || capacity.DecodeNativeCapacity(json.RawMessage(raw), &c) != nil ||
 		c.Schema != nativeWorkerRuntimeSchema || !nativeRuntimeSource.MatchString(source) || c.CoreSourceCommit != source ||
 		c.Policy.ID == uuid.Nil || !nativeRuntimeName.MatchString(c.Policy.Namespace) || !nativeRuntimeName.MatchString(c.Policy.Name) ||
-		c.Policy.Version < 1 || !nativeRuntimeSHA.MatchString(c.Policy.Checksum) || !nativeRuntimeSHA.MatchString(c.PoolReaderScopeSHA256) || len(c.Profiles) < 1 || len(c.Profiles) > 256 {
+		c.Policy.Version < 1 || !nativeRuntimeSHA.MatchString(c.Policy.Checksum) || !nativeRuntimeSHA.MatchString(c.PoolReaderScopeSHA256) || len(c.Profiles) < 1 || len(c.Profiles) > 256 || nativeArtifactRenewalFrames(raw) != nil {
+		return nativeWorkerRuntimeConfig{}, errNativeWorkerInstallation
+	}
+	// This new opt-in reference is omission-only. A JSON null cannot silently
+	// select the legacy installation when the public binding is also absent.
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return nativeWorkerRuntimeConfig{}, errNativeWorkerInstallation
+	}
+	if value, present := fields["profile_transition"]; present && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 		return nativeWorkerRuntimeConfig{}, errNativeWorkerInstallation
 	}
 	seen := map[string]bool{}
@@ -126,6 +138,9 @@ func nativeWorkerConfigDecode(raw []byte, source string) (nativeWorkerRuntimeCon
 		return nativeWorkerRuntimeConfig{}, errNativeWorkerInstallation
 	}
 	if c.Members != nil && (!nativeWorkerPrivatePath(c.Members.File) || !nativeRuntimeSHA.MatchString(c.Members.SHA256)) {
+		return nativeWorkerRuntimeConfig{}, errNativeWorkerInstallation
+	}
+	if c.ProfileTransition != nil && (!nativeWorkerPrivatePath(c.ProfileTransition.File) || !nativeRuntimeSHA.MatchString(c.ProfileTransition.SHA256) || c.Members == nil) {
 		return nativeWorkerRuntimeConfig{}, errNativeWorkerInstallation
 	}
 	for _, profile := range c.Profiles {
