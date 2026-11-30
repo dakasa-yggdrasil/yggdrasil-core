@@ -6,7 +6,7 @@ tracked** (see `AGENTS.md` § Spec-driven docs). The domain-wide model is define
 monorepo root `docs/adr/0001-adopt-adr-plus-scratch-model.md`. To change a decision, write a
 NEW ADR that supersedes the old one; never edit an Accepted ADR's Decision.
 
-**140 decisions.**
+**141 decisions.**
 
 | ADR | Title | Status | Date | Scope |
 |-----|-------|--------|------|-------|
@@ -205,3 +205,4 @@ NEW ADR that supersedes the old one; never edit an Accepted ADR's Decision.
 | [0155](0155-clean-unbound-zero-idle-pods-without-a-worker-authority.md) | Clean unbound zero-idle Pods without a worker authority | Proposed | 2026-11-29 | Core / Native workload lifecycle |
 | [0157](0157-renew-native-artifact-credentials-under-exact-active-secret-cas.md) | Renew Native artifact credentials under exact active-secret CAS | Proposed | 2026-11-29 | Core private Native bootstrap artifact credentials |
 | [0158](0158-initialize-native-artifact-secret-pairs-through-owner-only-cli.md) | Initialize Native artifact secret pairs through an owner-only CLI | Proposed | 2026-11-29 | Core private owner initialization of artifact credentials |
+| [0159](0159-verify-pre-existing-enrollment-inputs-and-rotated-input-custody.md) | Verify pre-existing enrollment inputs and rotated input custody | Proposed | 2026-11-30 | Core Native enrollment and rotated input custody |

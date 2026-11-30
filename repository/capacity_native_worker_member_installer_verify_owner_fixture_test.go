@@ -1393,7 +1393,7 @@ func (f *nativeMemberOwnerFiveFixture) useExistingEnrollmentInputs() {
 	rewrittenOutput.ModifiedNanoseconds = 123
 	rewrittenOutput.ChangedSeconds++
 	rewrittenOutput.ChangedNanoseconds = 456
-	newOutput := identity(refs.ServerTokenFile, 13, strings.Repeat("f", 64), strings.Repeat("f", 64), "k3s_secure_token_v1", "server")
+	newOutput := identity(refs.ServerTokenFile, 12, strings.Repeat("f", 64), strings.Repeat("f", 64), "k3s_secure_token_v1", "server")
 	newInput := identity(policy.ServerInputBefore.Path, 14, newOutput.SHA256, newOutput.CredentialSHA256, newOutput.Encoding, newOutput.ObservedUser)
 	for _, step := range []string{"server_prepare", "server_rotate"} {
 		set, id := f.steps[step], f.stepIDs[step]
@@ -1458,7 +1458,7 @@ func TestNativeMemberInstallerOwnerFiveExistingInputsBindPostRotationCAS(t *test
 	if nativeMemberInstallerCoveragePins(f.inventory).ServerTokenFile != f.inventory.Enrollment.ExistingInputs.ServerInputBefore.Path || f.inventory.Enrollment.ServerTokenFile != "/var/lib/rancher/k3s/server/token" {
 		t.Fatal("configured input relabeled generated output")
 	}
-	for _, fault := range []string{"missing-A-proof", "A-wrong-configuration-CAS", "A-output-inode-changed", "legacy-extra-proof", "borrowed-node-password", "input-output-alias", "missing-C-CAS", "C-CAS-before-command", "C-stale-input", "C-unjoined-output", "C-before-identity-drift", "CAS-in-pre-command-list", "missing-current-input", "stale-current-input", "missing-effective-input", "input-min-all-bound", "cross-scope-proof"} {
+	for _, fault := range []string{"missing-A-proof", "A-wrong-configuration-CAS", "A-output-inode-changed", "input-server-role", "C-output-inode-changed", "C-input-inode-preserved", "legacy-extra-proof", "borrowed-node-password", "input-output-alias", "missing-C-CAS", "C-CAS-before-command", "C-stale-input", "C-unjoined-output", "C-before-identity-drift", "CAS-in-pre-command-list", "missing-current-input", "stale-current-input", "missing-effective-input", "input-min-all-bound", "cross-scope-proof"} {
 		t.Run(fault, func(t *testing.T) {
 			x := f.clone(t)
 			aid, cid := x.stepIDs["server_prepare"], x.stepIDs["server_rotate"]
@@ -1480,6 +1480,18 @@ func TestNativeMemberInstallerOwnerFiveExistingInputsBindPostRotationCAS(t *test
 			case "A-output-inode-changed":
 				proofChange("server_prepare", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) { p.ServerOutputAfter.Inode = 99 })
 				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) { p.ServerOutputBefore.Inode = 99 })
+			case "input-server-role":
+				proofChange("server_prepare", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.ServerInputBefore.ObservedUser = "node"
+					p.ServerInputAfter = p.ServerInputBefore
+				})
+			case "C-output-inode-changed":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) { p.ServerOutputAfter.Inode = 99 })
+			case "C-input-inode-preserved":
+				proofChange("server_rotate", func(p *nativeMemberOwnerEnrollmentExistingInputsOriginal) {
+					p.ServerInputAfter.Device = p.ServerInputBefore.Device
+					p.ServerInputAfter.Inode = p.ServerInputBefore.Inode
+				})
 			case "legacy-extra-proof":
 				x.inventory.Enrollment.ExistingInputs = nil
 			case "borrowed-node-password":

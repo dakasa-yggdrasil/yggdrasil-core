@@ -266,7 +266,7 @@ func (v *nativeMemberOwnerVerifier) enrollmentInputsStep(s *nativeMemberOwnerSte
 		return e
 	}
 	for _, f := range []nativeMemberOwnerEnrollmentInputFile{p.ServerInputBefore, p.ServerInputAfter, p.ServerOutputBefore, p.ServerOutputAfter} {
-		if !nativeMemberEnrollmentInputFileValid(f) {
+		if !nativeMemberEnrollmentInputFileValid(f) || f.ObservedUser != "server" {
 			return errNativeMember
 		}
 	}
@@ -302,7 +302,7 @@ func (v *nativeMemberOwnerVerifier) enrollmentInputsStep(s *nativeMemberOwnerSte
 			return errNativeMember
 		}
 	case "server_rotate":
-		if p.LegacyAgentBefore != nil || p.LegacyAgentAfter != nil || p.ServerInputCASOriginalID != id+"-server-input-cas" || !nativeMemberEnrollmentServerOutput(p.ServerInputAfter, policy.ServerInputBefore.Path) || p.ServerInputAfter.SHA256 != p.ServerOutputAfter.SHA256 || p.ServerInputAfter.CredentialSHA256 != p.ServerOutputAfter.CredentialSHA256 || p.ServerOutputBefore.CredentialSHA256 == p.ServerOutputAfter.CredentialSHA256 || p.ServerOutputBefore.SHA256 == p.ServerOutputAfter.SHA256 || before.ConfigurationFile != v.inventory.K3sConfigurationFile || after.ConfigurationFile != v.inventory.K3sConfigurationFile || before.ConfigurationSHA256 != v.inventory.K3sConfigurationSHA256 || after.ConfigurationSHA256 != v.inventory.K3sConfigurationSHA256 {
+		if p.LegacyAgentBefore != nil || p.LegacyAgentAfter != nil || p.ServerInputCASOriginalID != id+"-server-input-cas" || !nativeMemberEnrollmentServerOutput(p.ServerInputAfter, policy.ServerInputBefore.Path) || p.ServerInputAfter.SHA256 != p.ServerOutputAfter.SHA256 || p.ServerInputAfter.CredentialSHA256 != p.ServerOutputAfter.CredentialSHA256 || p.ServerOutputBefore.CredentialSHA256 == p.ServerOutputAfter.CredentialSHA256 || p.ServerOutputBefore.SHA256 == p.ServerOutputAfter.SHA256 || p.ServerOutputBefore.Device != p.ServerOutputAfter.Device || p.ServerOutputBefore.Inode != p.ServerOutputAfter.Inode || p.ServerInputBefore.Device == p.ServerInputAfter.Device && p.ServerInputBefore.Inode == p.ServerInputAfter.Inode || before.ConfigurationFile != v.inventory.K3sConfigurationFile || after.ConfigurationFile != v.inventory.K3sConfigurationFile || before.ConfigurationSHA256 != v.inventory.K3sConfigurationSHA256 || after.ConfigurationSHA256 != v.inventory.K3sConfigurationSHA256 {
 			return errNativeMember
 		}
 		for _, casID := range a.FileCASOriginalIDs {
