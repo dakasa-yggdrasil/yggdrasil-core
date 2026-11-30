@@ -1,0 +1,132 @@
+name: Native worker provider profile transition
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+  GOWORK: 'off'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  profile-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE_COMMIT }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Qualify every authored profile unit contract under race
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          evidence="$RUNNER_TEMP/native-profile-unit"
+          python3 scripts/ci/native_profile_contract.py select unit "$evidence"
+          mapfile -t packages < "$evidence/packages.txt"
+          selector="$(cat "$evidence/selector.txt")"
+          git rev-parse HEAD > "$evidence/source-head.txt"
+          git status --porcelain=v1 --untracked-files=all > "$evidence/checkout-before-build.status"
+          test ! -s "$evidence/checkout-before-build.status"
+          go test -buildvcs=true -race -count=1 -timeout=3m -json -p 1 -run "$selector" "${packages[@]}" 2> "$evidence/go-test.stderr" | tee "$evidence/original.jsonl"
+          python3 scripts/ci/native_profile_contract.py verify unit "$evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-profile-controller-unit
+          path: ${{ runner.temp }}/native-profile-unit/
+          if-no-files-found: error
+
+  profile-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: profiles-ci-only
+          POSTGRES_DB: native_profiles
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d native_profiles"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DB_URL: postgres://postgres:profiles-ci-only@127.0.0.1:5432/native_profiles?sslmode=disable
+      DB_HOST: '127.0.0.1'
+      DB_PORT: '5432'
+      DB_NAME: native_profiles
+      DB_USER: postgres
+      DB_PASSWORD: profiles-ci-only
+      DB_SSLMODE: disable
+      REQUIRE_CAPACITY_POSTGRES: 'true'
+      EXPECTED_POSTGRES_MAJOR: ${{ matrix.postgres }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE_COMMIT }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Qualify complete schema126 and every authored isolated PostgreSQL contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          evidence="$RUNNER_TEMP/native-profile-postgres"
+          python3 scripts/ci/native_profile_contract.py select postgres "$evidence"
+          git rev-parse HEAD > "$evidence/source-head.txt"
+          git status --porcelain=v1 --untracked-files=all > "$evidence/checkout-before-migrations-build.status"
+          test ! -s "$evidence/checkout-before-migrations-build.status"
+          sha256sum db/migrations/00124_native_worker_admitted_retirement.sql db/migrations/00125_native_worker_workload_eviction.sql > "$evidence/historical-migrations.sha256"
+          python3 - <<'PYHISTORY'
+          import hashlib
+          from pathlib import Path
+          expected={
+              '00124_native_worker_admitted_retirement.sql':'a84a72af32c203388d63051f11c9cac6538f4d401aec95d18a2750eb7f890caa',
+              '00125_native_worker_workload_eviction.sql':'1f6b8483cd4f7cff360ff45b0c3da491f78bcecb53141b13f2c95d6738f4855e',
+          }
+          for name, wanted in expected.items():
+              if hashlib.sha256((Path('db/migrations')/name).read_bytes()).hexdigest()!=wanted:
+                  raise SystemExit('Historical Native migration changed: '+name)
+          PYHISTORY
+          go run ./scripts/goose up > "$evidence/migrations.stdout" 2> "$evidence/migrations.stderr"
+          psql "$DB_URL" --no-psqlrc -v ON_ERROR_STOP=1 -Atc "SELECT jsonb_build_object('schema_version',(SELECT max(version_id) FROM public.goose_db_version WHERE is_applied),'schema126_applied',EXISTS(SELECT 1 FROM public.goose_db_version WHERE version_id=126 AND is_applied),'profile_owners',to_regclass('public.capacity_native_worker_profile_owners') IS NOT NULL,'profile_transitions',to_regclass('public.capacity_native_worker_profile_transitions') IS NOT NULL,'profile_children',to_regclass('public.capacity_native_worker_profile_children') IS NOT NULL,'profile_permits',to_regclass('public.capacity_native_worker_profile_permits') IS NOT NULL,'profile_events',to_regclass('public.capacity_native_worker_profile_events') IS NOT NULL,'profile_retirement_scope',to_regprocedure('public.capacity_native_profile_retirement_scope(jsonb,uuid,uuid,uuid,text,jsonb,boolean,boolean)') IS NOT NULL,'admitted_plan_guard',to_regprocedure('public.capacity_native_worker_admitted_plan_guard()') IS NOT NULL,'admitted_provider_guard',to_regprocedure('public.capacity_native_worker_admitted_provider_guard()') IS NOT NULL,'admitted_network_guard',to_regprocedure('public.capacity_native_worker_admitted_network_guard()') IS NOT NULL,'member_plan_guard',to_regprocedure('public.capacity_native_worker_member_plan_guard()') IS NOT NULL)" > "$evidence/database.json" 2> "$evidence/database.stderr"
+          python3 - <<'PYSCHEMA'
+          import json, os
+          from pathlib import Path
+          actual=json.loads((Path(os.environ['RUNNER_TEMP'])/'native-profile-postgres/database.json').read_text())
+          expected={'schema_version':126,'schema126_applied':True,'profile_owners':True,'profile_transitions':True,'profile_children':True,'profile_permits':True,'profile_events':True,'profile_retirement_scope':True,'admitted_plan_guard':True,'admitted_provider_guard':True,'admitted_network_guard':True,'member_plan_guard':True}
+          if actual != expected:
+              raise SystemExit('Native profile actual complete schema126 differs')
+          PYSCHEMA
+          psql "$DB_URL" --no-psqlrc -At -c 'SHOW server_version_num' > "$evidence/postgres-version.txt"
+          mapfile -t packages < "$evidence/packages.txt"
+          selector="$(cat "$evidence/selector.txt")"
+          git status --porcelain=v1 --untracked-files=all > "$evidence/checkout-before-build.status"
+          test ! -s "$evidence/checkout-before-build.status"
+          go test -buildvcs=true -race -count=1 -timeout=7m -json -p 1 -run "$selector" "${packages[@]}" 2> "$evidence/go-test.stderr" | tee "$evidence/original.jsonl"
+          python3 scripts/ci/native_profile_contract.py verify postgres "$evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-profile-controller-postgres-${{ matrix.postgres }}
+          path: ${{ runner.temp }}/native-profile-postgres/
+          if-no-files-found: error

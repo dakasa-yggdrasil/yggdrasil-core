@@ -123,9 +123,9 @@ jobs:
           import json, os
           from pathlib import Path
           actual=json.loads((Path(os.environ['RUNNER_TEMP'])/'native-members-postgres/database.json').read_text())
-          expected={'schema_version':125,'schema124_applied':True,'admitted_provider_guard':True,'workload_owners':True,'workload_requests':True,'workload_permits':True,'workload_events':True}
+          expected={'schema_version':126,'schema124_applied':True,'admitted_provider_guard':True,'workload_owners':True,'workload_requests':True,'workload_permits':True,'workload_events':True}
           if actual != expected:
-              raise SystemExit('Native member actual schema124/125 differs')
+              raise SystemExit('Native member actual schema124/125/126 differs')
           PYSCHEMA
           # Each actual native fixture creates its own database and applies all
           # current migrations. Immutable history is never cleared to pass CI.
