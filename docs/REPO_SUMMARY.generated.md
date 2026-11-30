@@ -1,6 +1,6 @@
 # Repo Summary (generated)
 
-_Generated from HEAD at: 2026-11-30T00:52:53-03:00_
+_Generated from HEAD at: 2026-11-30T01:03:05-03:00_
 
 ## Languages
 
@@ -24,13 +24,13 @@ _Generated from HEAD at: 2026-11-30T00:52:53-03:00_
 
 ## Top Directories by File Count
 
-- repository: 695 files (9420.4 KB)
+- repository: 695 files (9424.1 KB)
 - controllers/httpapi: 292 files (2985.7 KB)
 - controllers/message: 241 files (2027.1 KB)
-- internal/capacity: 225 files (2268.2 KB)
+- internal/capacity: 225 files (2267.9 KB)
 - model: 133 files (732.8 KB)
 - db/migrations: 124 files (1841.5 KB)
-- addons: 74 files (509.3 KB)
+- addons: 74 files (509.4 KB)
 - manifest: 70 files (407.6 KB)
 - ops/network-guardian/tests: 67 files (1413.4 KB)
 - internal/capacitynativeqemu: 47 files (308.6 KB)

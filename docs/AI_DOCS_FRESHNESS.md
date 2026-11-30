@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: c3618398600242c44adb9e480ecea9070261e0be
-verified_diff_sha256: 3407f9214a1047edbaee979bc4e85045b3c72028a9f6584d279a8e425329f13b
+verified_at_commit: 3624de66c48feb058829287c27fcbff5bbbf79e6
+verified_diff_sha256: 158b93446fb4ac8771fff809a7c5ce53f4b873ff96daaab9d2eb097844cbaaac
 reconciler_schema: 1
 
 This candidate composes admitted-worker retirement and workerless eviction with
@@ -29,6 +29,15 @@ summary. Its SHA256 is
 `d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7`.
 Tests and analysis are required in GitHub Actions. The source review does not
 qualify a production rollout, provider capacity or workload throughput.
+
+The first candidate CI exposed nine analysis findings, a TLS request rejected
+before reaching the STS test server, and profile PostgreSQL fixtures that
+carried incomplete integration type definitions, zero quota use with an
+admitted incumbent, and the wrong namespace for the synthetic registry realm.
+This candidate accepts the STS SDK's literal root path under the existing
+fixed TLS origin, uses admitted fixture usage and valid catalog identities,
+and keeps all original timing and authorization assertions. Prior failures are
+retained. The corrected head must pass CI.
 
 ## Prior CI and source reviews
 
