@@ -199,7 +199,7 @@ func (s *CapacityNativeWorkerMemberStore) Seed(ctx context.Context, attemptID uu
 			end = nativeMemberMin(end, deadline)
 		}
 		if kind == "placement" {
-			end, e = st.profilePlacementCapTx(ctx, tx, actual, end)
+			end, e = st.profilePlacementCapTx(ctx, tx, actual, receipt, end)
 			if e != nil {
 				return e
 			}
@@ -400,7 +400,7 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		}
 		if plan.Identity.Kind == "placement" {
 			c.NotAfter = nativeMemberMin(c.NotAfter, plan.Identity.ParentNotAfter)
-			c.NotAfter, e = st.profilePlacementCapTx(ctx, tx, actual, c.NotAfter)
+			c.NotAfter, e = st.profilePlacementCapTx(ctx, tx, actual, receipt, c.NotAfter)
 			if e != nil {
 				return e
 			}

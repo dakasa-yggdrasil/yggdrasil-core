@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,5 +94,54 @@ func TestNativeProfileTransitionPostgresReplacementPlacementKeepsClaimAndOrigina
 	var stored nativeMemberRecord
 	if err = f.db.QueryRowContext(ctx, "SELECT record FROM public.capacity_native_worker_member_permits WHERE id=$1", seed.PermitID).Scan(&raw); err != nil || nativeMemberDecode(raw, &stored) != nil || stored.Context.NotAfter != seed.NotAfter {
 		t.Fatal("immutable original preparing context changed", err)
+	}
+}
+
+func TestNativeProfileTransitionPostgresIncumbentPlacementKeepsOrdinaryDeadline(t *testing.T) {
+	f, old := nativeProfileOverlapPGFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	initial, err := old.runtime.assessment(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.pool = *initial.NativeWorkerPool
+	claimCtx, claimCancel := context.WithTimeout(ctx, 8*time.Second)
+	defer claimCancel()
+	id := f.begin(t, claimCtx)
+	var raw []byte
+	if err = f.db.QueryRowContext(ctx, "SELECT record FROM public.capacity_native_worker_profile_transitions WHERE id=$1", id).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var parent nativeProfileTransitionRecord
+	if err = nativeMemberDecode(raw, &parent); err != nil || parent.State != "preparing" || len(parent.Identity.OriginalCohort) != 1 {
+		t.Fatal("actual incumbent cohort before replacement creation", err)
+	}
+	m := f.store.state.life.workers.Members
+	m.state.runtime = nativeProfilePlacementTargetRuntime{NativeWorkerMemberRuntime: m.state.runtime, p: f.p}
+	idOld := uuid.MustParse(parent.Identity.OriginalCohort[0].AttemptID)
+	pod := model.CapacityNativeWorkerMemberPod{Namespace: "infra", Name: "nw-incumbent-placement", UID: uuid.NewString(), ResourceVersion: "pod-incumbent-1"}
+	seed, err := m.Seed(ctx, idOld, "placement", &pod)
+	deadline, _ := ctx.Deadline()
+	if err != nil || seed.Action != "bind_pod" || !seed.NotAfter.Equal(deadline) ||
+		!seed.NotAfter.After(parent.ControllerClaim.LeaseExpiresAt) {
+		t.Fatal("serving incumbent lost its independent placement or ordinary deadline", err)
+	}
+	if err = m.state.workers.tx(ctx, f.policy, func(tx *sql.Tx, _ model.CapacityPolicySpec, _ time.Time) error {
+		a, _, err := nativeAttemptLoadTx(ctx, tx, f.policy, idOld)
+		if err != nil {
+			return err
+		}
+		foreign := a
+		foreign.ID = uuid.New()
+		if _, err = m.state.profilePlacementCapTx(ctx, tx, foreign, seed.AdmissionReceiptSHA256, deadline); !errors.Is(err, errNativeMember) {
+			t.Fatalf("unmapped old-profile Attempt did not fail closed: %v", err)
+		}
+		if _, err = m.state.profilePlacementCapTx(ctx, tx, a, strings.Repeat("9", 64), deadline); !errors.Is(err, errNativeMember) {
+			t.Fatalf("incumbent without its retained admission receipt did not fail closed: %v", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

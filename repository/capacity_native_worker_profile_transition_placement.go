@@ -9,11 +9,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// A replacement remains eligible for ordinary stock-scheduler placement during
-// overlap. This adds only the real active126 lease cap; it neither turns a
-// placement into admitted retirement nor supplies a target or SDK authority.
-// The caller owns the common mutation-scope lock before taking these rows.
-func (st *nativeMemberStoreState) profilePlacementCapTx(ctx context.Context, tx *sql.Tx, a model.CapacityNativeWorkerAttempt, end time.Time) (time.Time, error) {
+// Keep the ordinary placement clock for an admitted incumbent in the captured
+// cohort. A mapped replacement also needs the live profile claim cap. The
+// caller holds the common mutation-scope lock and the existing per-Attempt
+// retirement arbiter still applies to both paths.
+func (st *nativeMemberStoreState) profilePlacementCapTx(ctx context.Context, tx *sql.Tx, a model.CapacityNativeWorkerAttempt, receipt string, end time.Time) (time.Time, error) {
 	if st.profileTransitions == nil {
 		return end, nil
 	}
@@ -49,9 +49,24 @@ func (st *nativeMemberStoreState) profilePlacementCapTx(ctx context.Context, tx 
 		return time.Time{}, err
 	}
 	r, err := nativeProfileTransitionLoadTx(ctx, tx, st.policy, id)
-	if err != nil || r.Identity.SourceCommit != a.SourceCommit || r.Identity.PolicyID != a.PolicyID ||
-		r.Identity.PolicyChecksum != a.PolicyChecksum || r.Identity.PoolUID != a.PoolUID || r.Identity.Registry != a.Registry ||
-		r.Identity.Epoch != a.PoolEpoch || r.Identity.ToProfile != a.Profile {
+	i := r.Identity
+	pool := profile.life.spec.NativeWorkerPoolBinding
+	if err != nil || pool == nil || a.State != "admitted" || a.Physical == nil ||
+		i.SourceCommit != a.SourceCommit || i.PolicyID != a.PolicyID || i.PolicyChecksum != a.PolicyChecksum ||
+		i.Namespace != a.Namespace || i.PoolUID != a.PoolUID || i.Registry != a.Registry || i.Epoch != a.PoolEpoch ||
+		i.RealmUID != pool.RealmUID || i.Owner != pool.Owner {
+		return time.Time{}, errNativeMember
+	}
+	if a.Profile == i.FromProfile {
+		switch r.State {
+		case "preparing", "creating", "warming", "retiring":
+			if nativeProfilePlacementIncumbent(i, pool, a, receipt) {
+				return end, nil
+			}
+		}
+		return time.Time{}, errNativeMember
+	}
+	if a.Profile != i.ToProfile {
 		return time.Time{}, errNativeMember
 	}
 	var mapped bool
@@ -76,4 +91,36 @@ func (st *nativeMemberStoreState) profilePlacementCapTx(ctx context.Context, tx 
 		return time.Time{}, ErrCapacityLease
 	}
 	return end, nil
+}
+
+// Only a member of the actual immutable admitted cohort retains ordinary
+// placement during overlap. Allocation counts are historical capacity facts;
+// the binding and admission receipt are the applicable worker identities.
+func nativeProfilePlacementIncumbent(i nativeProfileTransitionIdentity, pool *model.CapacityNativeWorkerPoolBinding, a model.CapacityNativeWorkerAttempt, receipt string) bool {
+	if i.OriginalCohortSHA256 != nativeMemberDigest(i.OriginalCohort) || !nativeMemberRevisionHash(receipt) {
+		return false
+	}
+	var registration string
+	for _, binding := range pool.Profiles {
+		if binding.Profile == a.Profile {
+			registration = binding.RegistrationBindingSHA
+			break
+		}
+	}
+	if registration == "" {
+		return false
+	}
+	found := false
+	for _, m := range i.OriginalCohort {
+		if m.AttemptID != a.ID.String() {
+			continue
+		}
+		if found || m.NodeUID != a.NodeUID || m.ProviderID != a.Physical.ProviderID || m.Profile != a.Profile ||
+			m.BirthSHA256 != a.BirthSHA256 || m.PhysicalSpecSHA256 != a.PhysicalSpecSHA256 ||
+			m.AdmissionReceiptSHA256 != receipt || m.RegistrationBindingSHA256 != registration {
+			return false
+		}
+		found = true
+	}
+	return found
 }
