@@ -1372,6 +1372,9 @@ func (v *nativeMemberOwnerVerifier) step(id, step, consumer, host, key string) (
 			return nil, e
 		}
 	}
+	if v.enrollmentInputsStep(s, stepID, before, after, command, tokenBefore, token) != nil {
+		return nil, errNativeMember
+	}
 	if v.auth(s.raw[a.NodeAuthenticationOriginalID], "/v1-k3s/config", token.File.CredentialSHA256, 200, true) != nil || v.auth(s.raw[a.ServerDenialOriginalID], "/v1-k3s/server-bootstrap", token.File.CredentialSHA256, 403, true) != nil {
 		return nil, errNativeMember
 	}
@@ -1419,7 +1422,13 @@ func (v *nativeMemberOwnerVerifier) stepCoverage(s *nativeMemberOwnerStep, id, s
 		if step == "server_prepare" && i == 0 {
 			agent = ""
 		}
-		if !effective.ClusterInit || effective.Server != "" || effective.DatastoreEndpoint || effective.DisableEtcd || effective.DisableAPIServer || effective.ClusterReset || effective.DataDir != "/var/lib/rancher/k3s" || effective.ConfigurationFile != p.ConfigurationFile || effective.AgentTokenFile != agent || effective.TokenFile != "" && effective.TokenFile != v.inventory.Enrollment.ServerTokenFile {
+		if step == "server_prepare" && i == 0 && v.inventory.Enrollment.ExistingInputs != nil {
+			agent = v.inventory.Enrollment.ExistingInputs.AgentInputBefore.Path
+		}
+		if v.inventory.Enrollment.ExistingInputs != nil && effective.TokenFile != nativeMemberInstallerEnrollmentServerInputPath(v.inventory.Enrollment) {
+			return errNativeMember
+		}
+		if !effective.ClusterInit || effective.Server != "" || effective.DatastoreEndpoint || effective.DisableEtcd || effective.DisableAPIServer || effective.ClusterReset || effective.DataDir != "/var/lib/rancher/k3s" || effective.ConfigurationFile != p.ConfigurationFile || effective.AgentTokenFile != agent || effective.TokenFile != "" && effective.TokenFile != nativeMemberInstallerEnrollmentServerInputPath(v.inventory.Enrollment) {
 			return errNativeMember
 		}
 	}
@@ -1458,6 +1467,9 @@ func (v *nativeMemberOwnerVerifier) enrollment(id string) error {
 	}
 	defer c.close()
 	if c.value.ServerPreparationReceiptSHA256 != nativeMemberRawSHA(v.raw[aID]) || a.value.CompletedAt.After(c.value.StartedAt) || len(c.value.AgentReceiptSHA256s) != len(v.inventory.Enrollment.Agents) {
+		return errNativeMember
+	}
+	if v.enrollmentInputsTransition(a, c) != nil {
 		return errNativeMember
 	}
 	var aToken, cToken nativeMemberOwnerTokenReadOriginal
@@ -1511,9 +1523,9 @@ func (v *nativeMemberOwnerVerifier) enrollment(id string) error {
 	if e != nil {
 		return e
 	}
-	want := nativeMemberInstallerCoverageExpected{MachineSHA256: v.inventory.HostMachineIDSHA256, ConfigurationFile: nativeMemberInstallerLocalFilePin{Path: v.inventory.K3sConfigurationFile, SHA256: v.inventory.K3sConfigurationSHA256}, ConfigurationDropIns: v.inventory.ConfigurationDropIns, UnitFragment: v.inventory.UnitFragment, UnitDropIns: v.inventory.UnitDropIns, EnvironmentFiles: v.inventory.EnvironmentFiles, ServerTokenFile: v.inventory.Enrollment.ServerTokenFile, AgentTokenFile: v.inventory.Enrollment.AgentTokenFile}
+	want := nativeMemberInstallerCoveragePins(v.inventory)
 	coverage, end, e := nativeMemberInstallerVerifyCoverage(coverageRaw, backend.ID, nativeMemberOwnerScopeSHA(v.scope), nativeMemberRawSHA(beforeRaw), before, want, v.parent.now, v.age)
-	if e != nil || coverage.CompletedAt.Before(c.value.CompletedAt) || after.StartedAt.Before(coverage.CompletedAt) || v.cap(coverage.CompletedAt, end, false) != nil {
+	if e != nil || coverage.CompletedAt.Before(c.value.CompletedAt) || after.StartedAt.Before(coverage.CompletedAt) || v.cap(coverage.CompletedAt, end, false) != nil || v.inventory.Enrollment.ExistingInputs != nil && coverage.Effective.TokenFile != nativeMemberInstallerEnrollmentServerInputPath(v.inventory.Enrollment) {
 		return errNativeMember
 	}
 	outer, inner := v.coverage, coverage
@@ -1576,6 +1588,7 @@ func (v *nativeMemberOwnerVerifier) enrollment(id string) error {
 	if server == "" || node == "" || server == node || node != cToken.File.CredentialSHA256 {
 		return errNativeMember
 	}
+	var currentServer nativeMemberOwnerTokenReadOriginal
 	for _, target := range []struct {
 		id, path, user, password string
 		secure                   bool
@@ -1588,6 +1601,12 @@ func (v *nativeMemberOwnerVerifier) enrollment(id string) error {
 		if _, e = v.clock(token.StartedAt, token.CompletedAt, false); e != nil {
 			return e
 		}
+		if target.id == "server" {
+			currentServer = token
+		}
+	}
+	if v.enrollmentInputsCurrent(currentServer) != nil {
+		return errNativeMember
 	}
 	nodeRaw, e := v.get("enrollment-current-auth-node", "native_placement_enrollment_auth_original_v1")
 	if e != nil {
