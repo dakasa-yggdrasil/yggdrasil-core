@@ -50,6 +50,7 @@ type NativeWorkerMemberStoreConfig struct {
 	PrepareAdmittedProvider NativeWorkerMemberPrepareAdmittedProviderFunc
 	RetirementReader        NativeWorkerAdmittedRetirementReadRuntime
 	Network                 NativeWorkerMemberNetworkRuntime
+	ProfileTransitions      *CapacityNativeWorkerProfileTransitionStore
 }
 
 func (NativeWorkerMemberStoreConfig) String() string {
@@ -63,6 +64,7 @@ type nativeMemberStoreState struct {
 	mu                      sync.RWMutex
 	closed                  bool
 	sealed                  atomic.Bool
+	receivingJoined         atomic.Bool
 	readMu                  sync.Mutex
 	readActive              int
 	readIdle                chan struct{}
@@ -79,6 +81,7 @@ type nativeMemberStoreState struct {
 	retirementMu            sync.Mutex
 	retirementLoans         map[string]nativeMemberRetirementLoan
 	network                 NativeWorkerMemberNetworkRuntime
+	profileTransitions      *CapacityNativeWorkerProfileTransitionStore
 }
 
 // Protected installed port. It resolves the exact original catalog before a
@@ -130,6 +133,27 @@ func newCapacityNativeWorkerMemberStore(c NativeWorkerMemberStoreConfig, source 
 	store.state.prepareAdmittedProvider = c.PrepareAdmittedProvider
 	store.state.retirementReader = c.RetirementReader
 	store.state.retirementLoans = map[string]nativeMemberRetirementLoan{}
+	if c.ProfileTransitions != nil {
+		profile := c.ProfileTransitions.state
+		if profile == nil || profile.life == nil || p.NativeWorkerLifecycleBinding.ProfileTransition == nil ||
+			profile.life.db != c.Workers.Capacity.DB || profile.life.policy.ID != policy.ID || profile.life.policy.Checksum != policy.Checksum || profile.life.source != source {
+			clear(store.state.key)
+			return nil, ErrCapacityDisabled
+		}
+		// Link the two protected constructors exactly once, before either store
+		// has a borrower. No JSON/RPC can install this pointer or replace it
+		// after a workflow/callback has started using the runtime graph.
+		store.state.profileTransitions = c.ProfileTransitions
+		store.state.workers.profileTransitions = c.ProfileTransitions
+		profile.life.mu.Lock()
+		if *profile.life.closed || *profile.life.sealed || *profile.life.active != 0 || profile.life.workers.Members != nil {
+			profile.life.mu.Unlock()
+			clear(store.state.key)
+			return nil, ErrCapacityDisabled
+		}
+		profile.life.workers.Members = store
+		profile.life.mu.Unlock()
+	}
 	return store, nil
 }
 func (s *CapacityNativeWorkerMemberStore) Close() error {
@@ -206,6 +230,7 @@ type nativeMemberPlanIdentity struct {
 	ExecutorID     string                                              `json:"executor_id"`
 	WorkflowID     uuid.UUID                                           `json:"workflow_id"`
 	AdmittedParent *model.CapacityNativeWorkerAdmittedRetirementParent `json:"admitted_parent,omitempty"`
+	ProfileParent  *nativeProfileRetirementParent                      `json:"profile_parent,omitempty"`
 }
 type nativeMemberPlanRecord struct {
 	Identity                  nativeMemberPlanIdentity                     `json:"identity"`
@@ -232,6 +257,7 @@ type nativeMemberRecord struct {
 	RedeemedAt            *time.Time                                           `json:"redeemed_at,omitempty"`
 	ProviderContext       *model.CapacityNativeWorkerAdmittedRetirementContext `json:"provider_context,omitempty"`
 	RetirementEvidence    *nativeMemberAdmittedRetirementEvidence              `json:"retirement_evidence,omitempty"`
+	ProfileClaim          *model.CapacityNativeWorkerProfileTransitionClaim    `json:"profile_claim,omitempty"`
 }
 
 // The order is fixed for ProviderContext.CapacityEvidenceSHA256. This does not

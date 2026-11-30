@@ -86,6 +86,10 @@ type nativeAdmittedPGNetwork struct {
 	issueCutEnd     time.Time
 }
 
+func (r *nativeAdmittedPGNetwork) SourceCommit() string {
+	return r.p.NativeWorkerLifecycleBinding.SourceCommit
+}
+
 func (r *nativeAdmittedPGNetwork) PrepareNetwork(ctx context.Context, p model.Manifest, a model.CapacityNativeWorkerAttempt, action string) (capacity.NativeWorkerNetworkPreparation, error) {
 	if action == "remove" {
 		r.preparingRemove.Store(true)
@@ -171,8 +175,23 @@ func nativeAdmittedPGDispatch(t *testing.T, f marketRepositoryFixture) CapacityD
 	return job
 }
 
-func nativeAdmittedPGFixture(t *testing.T) nativeAdmittedPG {
+// Only the profile-transition fixture opts in. No argument preserves the
+// original admitted-retirement fixture, budgets and adversaries unchanged.
+type nativeAdmittedPGOptions struct {
+	configureFixture  func(*testing.T, *marketRepositoryFixture)
+	beforeReserve     func(*testing.T, marketRepositoryFixture, *CapacityNativeWorkerStore)
+	profileTransition bool
+}
+
+func nativeAdmittedPGFixture(t *testing.T, options ...nativeAdmittedPGOptions) nativeAdmittedPG {
 	t.Helper()
+	if len(options) > 1 {
+		t.Fatal("one closed admitted fixture option required")
+	}
+	var option nativeAdmittedPGOptions
+	if len(options) == 1 {
+		option = options[0]
+	}
 	f := nativeMemberReceivingPGFixture(t, nativeMemberReceivingPGOptions{configureFixture: func(t *testing.T, f *marketRepositoryFixture) {
 		f.p.Profiles[0].Provider, f.p.Profiles[0].Region = "aws", "us-east-1"
 		f.p.MarketBinding.Profiles[0].Provider, f.p.MarketBinding.Profiles[0].Region = "aws", "us-east-1"
@@ -181,9 +200,15 @@ func nativeAdmittedPGFixture(t *testing.T) nativeAdmittedPG {
 		exec := &f.p.NativeWorkerLifecycleBinding.Profiles[0]
 		exec.EnsureCapability, exec.ObserveCapability, exec.DestroyCapability = "ensure_native_worker", "observe_native_worker", "destroy_native_worker"
 		f.market.Profiles[0].Provider, f.market.Profiles[0].Region = "aws", "us-east-1"
+		if option.configureFixture != nil {
+			option.configureFixture(t, f)
+		}
 	}, beforeReserve: func(t *testing.T, f marketRepositoryFixture, w *CapacityNativeWorkerStore) {
 		n := &networkPGRuntime{abortPGRuntime: &abortPGRuntime{p: f.p}}
 		w.Runtime = nativeAdmittedBirthRuntime{NativeWorkerRuntime: w.Runtime, network: n}
+		if option.beforeReserve != nil {
+			option.beforeReserve(t, f, w)
+		}
 	}})
 	f.f.db.SetMaxOpenConns(8)
 	network := &nativeAdmittedPGNetwork{networkPGRuntime: &networkPGRuntime{abortPGRuntime: &abortPGRuntime{nativeAttemptRuntime: &nativeAttemptRuntime{db: f.f.db, pool: f.f.pool}, p: f.f.p}, basePresent: true}}
@@ -300,6 +325,9 @@ func nativeAdmittedPGFixture(t *testing.T) nativeAdmittedPG {
 		t.Fatal(e)
 	}
 	r.refreshCut(a, now)
+	if option.profileTransition {
+		return nativeAdmittedPG{base: f, runtime: r, owner: f.f.store}
+	}
 	assessment, e := r.assessment(t.Context())
 	if e != nil {
 		t.Fatal(e)

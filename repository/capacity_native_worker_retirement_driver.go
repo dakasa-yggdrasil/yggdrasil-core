@@ -159,7 +159,12 @@ func (s *CapacityNativeWorkerMemberStore) stepAdmittedRetirement(ctx context.Con
 		st.mu.RUnlock()
 		return false, e
 	}
-	r, e := st.latestPlanEffect(ctx, planID)
+	var r nativeMemberRecord
+	if plan.Identity.ProfileParent == nil {
+		r, e = st.latestPlanEffect(ctx, planID)
+	} else {
+		r, e = st.latestProfilePlanEffect(ctx, planID)
+	}
 	a, ae := st.workers.Read(ctx, st.policy, plan.Identity.AttemptID)
 	st.mu.RUnlock()
 	if e != nil || ae != nil {
@@ -167,6 +172,26 @@ func (s *CapacityNativeWorkerMemberStore) stepAdmittedRetirement(ctx context.Con
 	}
 	if plan.State == "settled" {
 		return true, nil
+	}
+	if plan.Identity.ProfileParent != nil && r.State == "preparing" && r.ProfileClaim != nil {
+		// A new holder may close an old read selector, never adopt its UUID
+		// or extend its authority-bearing context. The next pass seeds anew.
+		st, err := s.acquire()
+		if err != nil {
+			return false, err
+		}
+		profile := st.profileTransitions
+		st.mu.RUnlock()
+		if profile == nil {
+			return false, errNativeMember
+		}
+		current, err := profile.state.activeTransition(ctx)
+		if err != nil || current.Identity.ID != plan.Identity.ProfileParent.TransitionID {
+			return false, errNativeMember
+		}
+		if !r.Context.NotAfter.After(time.Now().UTC()) || !nativeProfileCapturedClaimMatches(*r.ProfileClaim, current.ControllerClaim) {
+			return true, s.closeProfileReadSeed(ctx, r)
+		}
 	}
 	if plan.ProviderDispatchStartedAt != nil && plan.PhysicalAbsence == nil {
 		absent, e := s.observeAdmittedProvider(ctx, planID, a)

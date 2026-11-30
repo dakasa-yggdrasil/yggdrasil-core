@@ -1,0 +1,96 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
+	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
+	"github.com/google/uuid"
+)
+
+// Only the independent target read is controlled here. The public Member Seed
+// and actual mapped Attempt/admission rows remain the production paths.
+type nativeProfilePlacementTargetRuntime struct {
+	NativeWorkerMemberRuntime
+	p model.CapacityPolicySpec
+}
+
+func (r nativeProfilePlacementTargetRuntime) Target(_ context.Context, a model.CapacityNativeWorkerAttempt) (model.CapacityNativeWorkerPhaseReadObservation, error) {
+	o := phaseAuthorityTestHeader(r.p)
+	o.ObservedAt = time.Now().UTC()
+	o.CandidateSelected, o.RequestedProviderID, o.RequestedCreationProofSHA256 = true, a.Physical.ProviderID, a.BirthSHA256
+	o.Registry.CurrentProfile = a.Profile
+	var registration string
+	for _, p := range r.p.NativeWorkerPoolBinding.Profiles {
+		if p.Profile == a.Profile {
+			registration = p.RegistrationBindingSHA
+		}
+	}
+	o.Registrations = []model.CapacityNativeWorkerRegistryEntry{nativeAdmittedPGRegistration(a, registration)}
+	name, err := capacity.NativeWorkerBootstrapNodeName(a)
+	if err != nil {
+		return o, err
+	}
+	o.Candidates = []model.CapacityNativeWorkerPhaseCandidate{{NodeName: name, NodeUID: a.NodeUID,
+		NodeResourceVersion: "node-1", ProviderID: a.Physical.ProviderID, PoolUIDLabel: a.PoolUID,
+		CreationProofSHA256Label: a.BirthSHA256, ProfileLabel: a.Profile, PhysicalSpecSHA256Label: a.PhysicalSpecSHA256,
+		PolicyIDLabel: a.PolicyID.String(), Ready: true, Registrations: append([]model.CapacityNativeWorkerRegistryEntry{}, o.Registrations...)}}
+	return o, nil
+}
+
+func TestNativeProfileTransitionPostgresReplacementPlacementKeepsClaimAndOriginalSeedCaps(t *testing.T) {
+	f := nativeProfilePGFixture(t)
+	f.attachEmptyMember(t)
+	f.installCAS(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	claimCtx, claimCancel := context.WithTimeout(ctx, 4*time.Second)
+	defer claimCancel()
+	id := f.begin(t, claimCtx)
+	stop := errors.New("CI stop after actual replacement admission")
+	var replacement uuid.UUID
+	_, err := f.store.RunProfileTransition(claimCtx, f.owner, func(ctx context.Context, s *NativeWorkerExecutionSession, a model.CapacityNativeWorkerAttempt) error {
+		if err := f.admitReplacement(ctx, s, a); err != nil {
+			return err
+		}
+		replacement = a.ID
+		return stop
+	})
+	if !errors.Is(err, stop) || replacement == uuid.Nil {
+		t.Fatal("actual mapped admitted replacement prerequisite", err)
+	}
+	m := f.store.state.life.workers.Members
+	m.state.runtime = nativeProfilePlacementTargetRuntime{NativeWorkerMemberRuntime: m.state.runtime, p: f.p}
+	pod := model.CapacityNativeWorkerMemberPod{Namespace: "infra", Name: "nw-placement-cap", UID: uuid.NewString(), ResourceVersion: "pod-cap-1"}
+	seed, err := m.Seed(ctx, replacement, "placement", &pod)
+	if err != nil {
+		t.Fatal("ordinary public placement under active transition", err)
+	}
+	var raw []byte
+	if err = f.db.QueryRowContext(ctx, "SELECT record FROM public.capacity_native_worker_profile_transitions WHERE id=$1", id).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var parent nativeProfileTransitionRecord
+	if err = nativeMemberDecode(raw, &parent); err != nil || seed.NotAfter.After(parent.ControllerClaim.LeaseExpiresAt) ||
+		seed.NotAfter.Location() != time.UTC || !seed.NotAfter.After(time.Now().UTC()) || seed.Action != "bind_pod" {
+		t.Fatal("placement exceeded captured current claim", err)
+	}
+	if deadline, _ := claimCtx.Deadline(); seed.NotAfter.After(deadline) {
+		t.Fatal("short actual controller call was widened by 20s placement caller")
+	}
+	before := mustNativeProfileRecordJSON(t, seed)
+	if err = f.store.resume(ctx, f.owner, id); err != nil {
+		t.Fatal("same-holder availability renewal", err)
+	}
+	again, err := m.Seed(ctx, replacement, "placement", &pod)
+	if err != nil || string(before) != string(mustNativeProfileRecordJSON(t, again)) {
+		t.Fatal("renewal replaced or widened the old preparing seed", err)
+	}
+	var stored nativeMemberRecord
+	if err = f.db.QueryRowContext(ctx, "SELECT record FROM public.capacity_native_worker_member_permits WHERE id=$1", seed.PermitID).Scan(&raw); err != nil || nativeMemberDecode(raw, &stored) != nil || stored.Context.NotAfter != seed.NotAfter {
+		t.Fatal("immutable original preparing context changed", err)
+	}
+}

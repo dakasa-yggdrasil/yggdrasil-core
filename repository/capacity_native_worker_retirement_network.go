@@ -21,7 +21,7 @@ func (s *CapacityNativeWorkerMemberStore) admittedNetworkCurrentTx(ctx context.C
 		return e
 	}
 	plan, e := nativeMemberPlanLoadTx(ctx, tx, st.policy, id)
-	if e != nil || st.sealed.Load() || a.State != "draining" || plan.State != "active" || plan.Identity.Mode != "admitted" || plan.Identity.Kind != "retirement" || plan.Identity.AttemptID != a.ID || plan.Identity.AdmittedParent == nil || plan.Identity.ExecutorID != r.ExecutorID || plan.Identity.WorkflowID != r.WorkflowID || r.Context.Action != "remove" || plan.PhysicalAbsence == nil || plan.NodeAbsence == nil || !nativeMemberPhysicalAbsent(*plan.PhysicalAbsence) || plan.ProviderDispatchStartedAt == nil || plan.ProviderPermitID == uuid.Nil {
+	if e != nil || st.sealed.Load() || a.State != "draining" || plan.State != "active" || plan.Identity.Mode != "admitted" || plan.Identity.Kind != "retirement" || plan.Identity.AttemptID != a.ID || plan.Identity.AdmittedParent == nil || plan.Identity.ProfileParent == nil && (plan.Identity.ExecutorID != r.ExecutorID || plan.Identity.WorkflowID != r.WorkflowID) || r.Context.Action != "remove" || plan.PhysicalAbsence == nil || plan.NodeAbsence == nil || !nativeMemberPhysicalAbsent(*plan.PhysicalAbsence) || plan.ProviderDispatchStartedAt == nil || plan.ProviderPermitID == uuid.Nil {
 		return errNativeMember
 	}
 	provider, e := nativeMemberLoadTx(ctx, tx, st.policy, plan.ProviderPermitID)
@@ -32,7 +32,12 @@ func (s *CapacityNativeWorkerMemberStore) admittedNetworkCurrentTx(ctx context.C
 	if e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM public.capacity_native_worker_member_permits WHERE plan_id=$1 AND action='retire_registry' AND state='observed')`, id).Scan(&retired); e != nil || !retired {
 		return errNativeMember
 	}
-	_, end, e := nativeMemberAdmittedParentTx(ctx, tx, st.policy, p, *plan.Identity.AdmittedParent, now)
+	var end time.Time
+	if plan.Identity.ProfileParent == nil {
+		end, e = st.admittedParentCurrentTx(ctx, tx, p, a, plan, now)
+	} else {
+		end, e = st.profileNetworkCurrentTx(ctx, tx, a, plan, r, now)
+	}
 	if e != nil || end.Before(r.Context.ExpiresAt) {
 		return errNativeMember
 	}

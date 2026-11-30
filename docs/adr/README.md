@@ -6,7 +6,7 @@ tracked** (see `AGENTS.md` § Spec-driven docs). The domain-wide model is define
 monorepo root `docs/adr/0001-adopt-adr-plus-scratch-model.md`. To change a decision, write a
 NEW ADR that supersedes the old one; never edit an Accepted ADR's Decision.
 
-**141 decisions.**
+**142 decisions.**
 
 | ADR | Title | Status | Date | Scope |
 |-----|-------|--------|------|-------|
@@ -203,6 +203,7 @@ NEW ADR that supersedes the old one; never edit an Accepted ADR's Decision.
 | [0153](0153-seal-native-workload-revisions-to-approved-history.md) | Seal Native workload revisions to signed monotonic approval history | Proposed | 2026-11-28 | Core Native approved workload revisions and private current authority |
 | [0154](0154-retire-admitted-native-workers-with-an-owned-shrink-parent.md) | Retire admitted Native workers with an owned shrink parent | Proposed | 2026-11-29 | Core Native admitted retirement, complete custody and zero-idle demand |
 | [0155](0155-clean-unbound-zero-idle-pods-without-a-worker-authority.md) | Clean unbound zero-idle Pods without a worker authority | Proposed | 2026-11-29 | Core / Native workload lifecycle |
+| [0156](0156-own-native-profile-transitions-with-one-durable-parent.md) | Own Native profile transitions with one durable parent | Proposed | 2026-11-30 | Core Native capacity planner, private runtime and custody |
 | [0157](0157-renew-native-artifact-credentials-under-exact-active-secret-cas.md) | Renew Native artifact credentials under exact active-secret CAS | Proposed | 2026-11-29 | Core private Native bootstrap artifact credentials |
 | [0158](0158-initialize-native-artifact-secret-pairs-through-owner-only-cli.md) | Initialize Native artifact secret pairs through an owner-only CLI | Proposed | 2026-11-29 | Core private owner initialization of artifact credentials |
 | [0159](0159-verify-pre-existing-enrollment-inputs-and-rotated-input-custody.md) | Verify pre-existing enrollment inputs and rotated input custody | Proposed | 2026-11-30 | Core Native enrollment and rotated input custody |

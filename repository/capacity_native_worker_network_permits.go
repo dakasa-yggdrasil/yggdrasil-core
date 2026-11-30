@@ -285,7 +285,7 @@ func (s CapacityNativeWorkerNetworkStore) begin(ctx context.Context, policy mode
 			}
 			r.AdmittedPlanID = admittedPlan.String()
 			r.ExecutorID, r.WorkflowID = plan.Identity.ExecutorID, plan.Identity.WorkflowID
-			_, end, e := nativeMemberAdmittedParentTx(ctx, tx, policy, p, *plan.Identity.AdmittedParent, now)
+			end, e := s.Workers.Members.networkParentTx(ctx, tx, policy, p, current, plan, &r, now)
 			if e != nil {
 				return e
 			}
@@ -293,6 +293,14 @@ func (s CapacityNativeWorkerNetworkStore) begin(ctx context.Context, policy mode
 		}
 		if err = s.current(ctx, tx, policy, p, current, r, now); err != nil {
 			return err
+		}
+		if s.Workers.profileUse != nil {
+			// This new child captures the current 126 claim. The immutable
+			// original prepare lease is historical, not a renewable grant.
+			r.Context.ExpiresAt = nativeMemberMin(r.Context.ExpiresAt, s.Workers.currentAvailability(model.CapacityIntent{}))
+			if callerEnd, ok := ctx.Deadline(); ok {
+				r.Context.ExpiresAt = nativeMemberMin(r.Context.ExpiresAt, callerEnd.UTC())
+			}
 		}
 		var oldRaw []byte
 		err = tx.QueryRowContext(ctx, `SELECT record FROM public.capacity_native_worker_network_permits WHERE attempt_id=$1 AND action=$2 AND state<>'no_effect' FOR UPDATE`, id, action).Scan(&oldRaw)
@@ -312,6 +320,11 @@ func (s CapacityNativeWorkerNetworkStore) begin(ctx context.Context, policy mode
 			if err != nil {
 				return err
 			}
+			if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil || !r.Context.ExpiresAt.After(now) || !capacity.NativeWorkerNetworkPreparationValidForAction(p, current, launch, prepared, action, now) {
+				return ErrCapacityConflict
+			}
+		}
+		if s.Workers.profileUse != nil {
 			if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil || !r.Context.ExpiresAt.After(now) || !capacity.NativeWorkerNetworkPreparationValidForAction(p, current, launch, prepared, action, now) {
 				return ErrCapacityConflict
 			}
@@ -353,10 +366,15 @@ func (s *CapacityNativeWorkerMemberStore) networkIssueCurrentTx(ctx context.Cont
 		return time.Time{}, errNativeMember
 	}
 	plan, e := nativeMemberPlanLoadTx(ctx, tx, st.policy, f.PlanID)
-	if e != nil || plan.State != "active" || plan.Identity.Mode != "admitted" || plan.Identity.Kind != "retirement" || plan.Identity.AttemptID != a.ID || plan.Identity.AdmittedParent == nil || plan.NetworkPermitID != uuid.Nil || plan.NetworkDispatchStartedAt != nil || plan.Identity.ExecutorID != r.ExecutorID || plan.Identity.WorkflowID != r.WorkflowID {
+	if e != nil || plan.State != "active" || plan.Identity.Mode != "admitted" || plan.Identity.Kind != "retirement" || plan.Identity.AttemptID != a.ID || plan.Identity.AdmittedParent == nil || plan.NetworkPermitID != uuid.Nil || plan.NetworkDispatchStartedAt != nil || plan.Identity.ProfileParent == nil && (plan.Identity.ExecutorID != r.ExecutorID || plan.Identity.WorkflowID != r.WorkflowID) {
 		return time.Time{}, errNativeMember
 	}
-	_, parentEnd, e := nativeMemberAdmittedParentTx(ctx, tx, st.policy, p, *plan.Identity.AdmittedParent, now)
+	var parentEnd time.Time
+	if plan.Identity.ProfileParent == nil {
+		_, parentEnd, e = nativeMemberAdmittedParentTx(ctx, tx, st.policy, p, *plan.Identity.AdmittedParent, now)
+	} else {
+		parentEnd, e = st.profileNetworkCurrentTx(ctx, tx, a, plan, r, now)
+	}
 	if e != nil {
 		return time.Time{}, e
 	}
@@ -382,7 +400,10 @@ func (s CapacityNativeWorkerNetworkStore) Read(ctx context.Context, policy model
 	if r.Context.State != "issued" {
 		return out, nil
 	}
-	w, e := s.Workers.authenticate(ctx, policy)
+	w, e := s.Workers.profileNetworkRight(ctx, policy, r.Attempt.ID, id)
+	if e == nil {
+		w, e = w.authenticate(ctx, policy)
+	}
 	if e != nil {
 		return out, nil
 	}
@@ -436,7 +457,10 @@ func (s CapacityNativeWorkerNetworkStore) Redeem(ctx context.Context, policy mod
 			return model.CapacityNativeWorkerNetworkGrant{}, e
 		}
 	}
-	w, e := s.Workers.authenticate(ctx, policy)
+	w, e := s.Workers.profileNetworkRight(ctx, policy, r.Attempt.ID, id)
+	if e == nil {
+		w, e = w.authenticate(ctx, policy)
+	}
 	if e != nil {
 		return model.CapacityNativeWorkerNetworkGrant{}, e
 	}

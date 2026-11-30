@@ -198,6 +198,12 @@ func (s *CapacityNativeWorkerMemberStore) Seed(ctx context.Context, attemptID uu
 		if deadline, ok := ctx.Deadline(); ok {
 			end = nativeMemberMin(end, deadline)
 		}
+		if kind == "placement" {
+			end, e = st.profilePlacementCapTx(ctx, tx, actual, end)
+			if e != nil {
+				return e
+			}
+		}
 		if !end.After(now) {
 			return errNativeMember
 		}
@@ -317,6 +323,9 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		if e = st.parentCurrentTx(ctx, tx, p, actual, plan.Identity.Kind, now); e != nil {
 			return e
 		}
+		if e = st.profileRetirementChildCurrentTx(ctx, tx, actual, plan, *current, now); e != nil {
+			return e
+		}
 		mode, receipt, e := nativeMemberModeTx(ctx, tx, actual)
 		if e != nil || mode != plan.Identity.Mode || receipt != current.Context.AdmissionReceiptSHA256 {
 			return errNativeMember
@@ -330,6 +339,14 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 			if e = nativeWorkloadEvictionBindFreeTx(ctx, tx, current.Context.RealmUID, current.Context.Pod.UID); e != nil {
 				return e
 			}
+		}
+		var issueProfileClaim *model.CapacityNativeWorkerProfileTransitionClaim
+		if plan.Identity.ProfileParent != nil {
+			captured, _, err := st.profileRetirementParentCurrentTx(ctx, tx, actual, plan, now)
+			if err != nil {
+				return err
+			}
+			issueProfileClaim = &captured
 		}
 		if e = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil {
 			return e
@@ -383,6 +400,10 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 		}
 		if plan.Identity.Kind == "placement" {
 			c.NotAfter = nativeMemberMin(c.NotAfter, plan.Identity.ParentNotAfter)
+			c.NotAfter, e = st.profilePlacementCapTx(ctx, tx, actual, c.NotAfter)
+			if e != nil {
+				return e
+			}
 		}
 		if c.Action == "bind_pod" {
 			c.UsefulCapacityEvidenceSHA256 = nativeMemberDigest(facts.Observation.Inventory.Phase)
@@ -394,6 +415,11 @@ func (s *CapacityNativeWorkerMemberStore) Issue(ctx context.Context, seedID uuid
 			return errNativeMember
 		}
 		issued := nativeMemberRecord{Context: c, State: "issued", Revision: 1, SeedID: seedID, Facts: &facts, RetirementEvidence: evidence}
+		// This is a NEW issued UUID, not renewal of the old read seed. Its
+		// deadline remains capped by that immutable seed; only its private
+		// controller capture records the actual current claim at this issue.
+		issued.ProfileClaim = issueProfileClaim
+		st.receivingJoined.Store(false)
 		if e = nativeMemberWriteTx(ctx, tx, st.policy, issued, true, now); e != nil {
 			return e
 		}

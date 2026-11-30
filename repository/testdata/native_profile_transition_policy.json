@@ -1,0 +1,486 @@
+{
+  "environment": "production",
+  "domain": "market",
+  "dimension": "native_worker",
+  "target_identity": "ci/native-profile-pool",
+  "owner": "ci-profile-owner",
+  "workflow": {
+    "namespace": "infra",
+    "name": "scale-api"
+  },
+  "currency": "USD",
+  "floor": 0,
+  "ceiling": 10,
+  "step": 1,
+  "max_evidence_age_seconds": 60,
+  "min_samples": 3,
+  "max_sample_gap_seconds": 30,
+  "up_hold_seconds": 0,
+  "down_hold_seconds": 1,
+  "cooldown_seconds": 0,
+  "lease_seconds": 120,
+  "execution_enabled": true,
+  "signals": [
+    {
+      "name": "pressure",
+      "source_identity": "prom/api",
+      "unit": "ratio",
+      "up_above": 0.8,
+      "down_below": 0.3
+    }
+  ],
+  "profiles": [
+    {
+      "name": "old-aws",
+      "provider": "aws",
+      "region": "us-east-1",
+      "min_units": 0,
+      "max_units": 10,
+      "readiness_seconds": 1,
+      "validation_ref": "ci/qualified-old-aws",
+      "validation_valid_until": "2099-01-01T00:00:00Z"
+    },
+    {
+      "name": "new-aws",
+      "provider": "aws",
+      "region": "us-east-1",
+      "min_units": 0,
+      "max_units": 10,
+      "readiness_seconds": 1,
+      "validation_ref": "ci/qualified-new-hcloud",
+      "validation_valid_until": "2099-01-01T00:00:00Z"
+    }
+  ],
+  "market_binding": {
+    "mode": "capacity_market_v1",
+    "growth_mode": "policy_bounds",
+    "workload_shape_sha256": "ccda65ab52dce44dc9483e4532c44e77766b2917f7d6a26ab02229974d32d4ad",
+    "horizon_seconds": 60,
+    "budget_mode": "bounded_total",
+    "budget_micros": 10000000,
+    "budget_scope": "ci/account",
+    "max_quote_age_seconds": 60,
+    "max_quota_age_seconds": 60,
+    "max_eligibility_age_seconds": 60,
+    "min_savings_micros": 1,
+    "min_savings_basis_points": 100,
+    "economic_hold_seconds": 1,
+    "min_residence_seconds": 1,
+    "profiles": [
+      {
+        "profile": "old-aws",
+        "provider": "aws",
+        "region": "us-east-1",
+        "adapter": {
+          "manifest_id": "da63c935-9053-584b-94c5-7352dceb8f4e",
+          "version": 1,
+          "checksum": "379d415cc9e96e73156dfe45761abe2a4043768018f67bd7ccbe1171d393af06",
+          "integration_type_id": "b0ef177e-363c-5705-8391-2aa39a414ac8",
+          "type_checksum": "bfc96ac765ec4607b0d923c226a07c82f3d8304b08edc207ff1081a6cf669ba6"
+        },
+        "physical_spec_sha256": "fc83d8707ec0c648b21b2a3699d816651259cd798d96ed0423083d1a5b1e4897",
+        "workload_shape_sha256": "ccda65ab52dce44dc9483e4532c44e77766b2917f7d6a26ab02229974d32d4ad",
+        "architecture": "amd64",
+        "billing_stop_condition": "delete",
+        "max_unreserved_attempts": 10,
+        "quote_source_identity": "ci/quote-old-aws",
+        "quota_source_identity": "ci/quota-old-aws",
+        "registration_binding_sha256": "3e1ed071ae761e37175bc80ba8af1a853a8d78fdd6c1a4813e3f2211b742b87a",
+        "network_binding_sha256": "6258403624536cc25bfa4b910c1cc0525a6917068859415941e062e14132636b",
+        "quota_dimensions": [
+          {
+            "scope": "ci-account",
+            "dimension": "instances",
+            "per_unit": 1
+          }
+        ]
+      },
+      {
+        "profile": "new-aws",
+        "provider": "aws",
+        "region": "us-east-1",
+        "adapter": {
+          "manifest_id": "09631e25-5e3b-5242-8cff-b9136fb284bf",
+          "version": 1,
+          "checksum": "8c742685dcc92f5fbbe981bebbd111df41c7e4d371150c58850560bf2ffdc2a9",
+          "integration_type_id": "547ab0b4-de79-5b4e-ab8b-84d23306b28c",
+          "type_checksum": "358936ae2a11112adc02cc13445efec7dcfb318d02784537a9ae0771b33b8cd5"
+        },
+        "physical_spec_sha256": "45da7a304ed583f1403391e2826211d4b17ecb15b09390d5a712eeffa7fdd4b0",
+        "workload_shape_sha256": "ccda65ab52dce44dc9483e4532c44e77766b2917f7d6a26ab02229974d32d4ad",
+        "architecture": "amd64",
+        "billing_stop_condition": "delete",
+        "max_unreserved_attempts": 10,
+        "quote_source_identity": "ci/quote-new-hcloud",
+        "quota_source_identity": "ci/quota-new-hcloud",
+        "registration_binding_sha256": "fdb1acf523cb0c6321bafe68ad8f57993b4ae19407f835615a6fd5d5d8e1cbee",
+        "network_binding_sha256": "5ea40fc1fd9050af40baa3159648a0a8b4db60967318f39fba61143a617f2ba5",
+        "quota_dimensions": [
+          {
+            "scope": "ci-account",
+            "dimension": "instances",
+            "per_unit": 1
+          }
+        ]
+      }
+    ]
+  },
+  "native_worker_pool_binding": {
+    "mode": "native_worker_pool_v1",
+    "name": "ci-profile-pool",
+    "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "adapter": {
+      "manifest_id": "298ab24a-d794-5350-ba1d-8c1ec57de634",
+      "version": 1,
+      "checksum": "4b96afb8aeb0dbf3d5c0383ffee2f9b1c50c3bfc8d8306a20a8f8c93d2bcdcb9",
+      "integration_type_id": "31c2cee3-8e1c-5516-a6ca-b8fb3f036a28",
+      "type_checksum": "db57e456fe552f6583a1de0143eebad090cf953ee9ea6bd52d6b9472813eeea5"
+    },
+    "realm_uid": "9dfb9014-ac9c-5b24-b4b4-4f6a3cac4308",
+    "pool_uid": "16a73b5f-c75a-55c6-ad10-6b963e91ce9b",
+    "owner": "ci-profile-owner",
+    "max_age_seconds": 60,
+    "expected_pool_epoch": 1,
+    "registry_ref": {
+      "kind": "Lease",
+      "namespace": "infra",
+      "name": "ci-profile-pool",
+      "uid": "47856cc1-27aa-5f91-af55-321e089f1b7f"
+    },
+    "signals": [
+      {
+        "name": "pressure",
+        "adapter": {
+          "integration_instance_id": "601b046b-bae3-5570-bf32-9893c223aa92",
+          "instance_checksum": "073322a10447867d5111882bdc3e81bab4456176e42a41f8bdf8827c812cffd5",
+          "integration_type_id": "9fb72783-7401-587e-add4-2c60fa7ee5d3",
+          "type_checksum": "1105cf5187d855a43b071cf3a03935c7751eed220249e300c53c4b92cae92062"
+        },
+        "binding_name": "ci-pressure",
+        "binding_sha256": "aa45b9b94ad76246aff3503086798bed6622beaad6eea464ab06805c26547764"
+      }
+    ],
+    "profiles": [
+      {
+        "profile": "old-aws",
+        "provider": "aws",
+        "provider_id_prefix": "aws:///",
+        "physical_spec_sha256": "fc83d8707ec0c648b21b2a3699d816651259cd798d96ed0423083d1a5b1e4897",
+        "registration_binding_sha256": "3e1ed071ae761e37175bc80ba8af1a853a8d78fdd6c1a4813e3f2211b742b87a",
+        "min_allocatable_millicpu": 1000,
+        "min_allocatable_memory_bytes": 1073741824
+      },
+      {
+        "profile": "new-aws",
+        "provider": "aws",
+        "provider_id_prefix": "aws:///",
+        "physical_spec_sha256": "45da7a304ed583f1403391e2826211d4b17ecb15b09390d5a712eeffa7fdd4b0",
+        "registration_binding_sha256": "fdb1acf523cb0c6321bafe68ad8f57993b4ae19407f835615a6fd5d5d8e1cbee",
+        "min_allocatable_millicpu": 1000,
+        "min_allocatable_memory_bytes": 1073741824
+      }
+    ],
+    "protected_nodes": [
+      {
+        "node_uid": "8e717ab1-2fb0-5b4d-995e-a55c39b35546",
+        "provider_id": "hcloud://10000"
+      }
+    ]
+  },
+  "native_worker_lifecycle_binding": {
+    "mode": "native_worker_lifecycle_v1",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "max_read_age_seconds": 60,
+    "profiles": [
+      {
+        "profile": "old-aws",
+        "adapter": {
+          "manifest_id": "bf02fb6d-675b-5436-a74d-6316359b29e0",
+          "version": 1,
+          "checksum": "f399ec961703d7dc3c874085c70254db3c1f4b3a6c026fff54e3b7079c3a167b",
+          "integration_type_id": "39ffb551-fef1-5c75-a15b-ca7ff40ed5c7",
+          "type_checksum": "3df62af0e2d348fb0d2a63da9b725690a22adf68b19127a6f49d0da321536d8c"
+        },
+        "binding_name": "ci-old-aws",
+        "sdk_source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "d2dec65cf9e155987695d7e2e04c4a3a73ed0d1bea3cb8d2a1fa3dae3feb996a",
+        "ensure_capability": "ensure_native_worker",
+        "observe_capability": "observe_native_worker",
+        "destroy_capability": "destroy_native_worker",
+        "launch_template_sha256": "433aef364c7659f42303f0899b1ecb4559ad7b1741962b338f4a0571f9601767",
+        "bootstrap_source_commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "ipam_scope": "ci/profile-pool",
+        "overlay_cidr": "10.81.0.0/24",
+        "excluded_ipv4": [
+          "10.81.0.2"
+        ],
+        "guest_identity_policy_sha256": "3c86fb4bc35ee9770a93a292c82ea7dfb4529e2515ec1d9555897d36c1947029"
+      },
+      {
+        "profile": "new-aws",
+        "adapter": {
+          "manifest_id": "0e40b6aa-5a3b-51b9-8076-9519f2cbfa1d",
+          "version": 1,
+          "checksum": "b6fdf4a891e2a8fdf6f7b12ccc1d101fd4c0584319dbe7f3c908696561409634",
+          "integration_type_id": "0184dc9f-84c2-54cb-bace-0bd1764f99f0",
+          "type_checksum": "c8ed4b9cbcca32af8e446e0188b45becb5ebe0c524b9d5d07f54bb535f754bfc"
+        },
+        "binding_name": "ci-new-hcloud",
+        "sdk_source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "ac25a5f2a09b40293ce72368ce1f0584fece0e1381730173639a6158c298d88f",
+        "ensure_capability": "ensure_native_worker",
+        "observe_capability": "observe_native_worker",
+        "destroy_capability": "destroy_native_worker",
+        "launch_template_sha256": "74700249fcaf0ef52e0594a36c9519c03b726bc3bc61557aa9ca9e97a992d8f1",
+        "bootstrap_source_commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "ipam_scope": "ci/profile-pool",
+        "overlay_cidr": "10.81.0.0/24",
+        "excluded_ipv4": [
+          "10.81.0.2"
+        ],
+        "guest_identity_policy_sha256": "3c86fb4bc35ee9770a93a292c82ea7dfb4529e2515ec1d9555897d36c1947029"
+      }
+    ],
+    "physical_observers": [
+      {
+        "profile": "old-aws",
+        "provider": "aws",
+        "region": "us-east-1",
+        "adapter": {
+          "manifest_id": "76b0b522-cf55-50ba-b049-e0ed69954cc7",
+          "version": 1,
+          "checksum": "4ff2ecb9061c5f5b793e4ec6a357d8c77ef618fd940be60f860f4b51d2e56d11",
+          "integration_type_id": "2b4bdcc5-86e9-54fd-851f-ae698fdc901e",
+          "type_checksum": "a7662df64b5522c591cdf5ec6c3ab27c5b3642d3976c7a3dfbee99995ebc53df"
+        },
+        "binding_name": "ci-old-aws-read",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "8c6028a15c32b41c875a1f8d729c5bab401d28848b45344c5c51fb9ec958c497",
+        "capability": "observe_native_worker"
+      },
+      {
+        "profile": "new-aws",
+        "provider": "aws",
+        "region": "us-east-1",
+        "adapter": {
+          "manifest_id": "4f542047-4f28-59e4-b1d8-6e6cff7f1c9b",
+          "version": 1,
+          "checksum": "66903f66a52c2384567ee25bb2d8c1673f83094cf6ef04425863938279b6afed",
+          "integration_type_id": "42cbb7e7-3e19-5baf-b41b-e4cfce6e750b",
+          "type_checksum": "608d72d8baf4422250e14e5e4e1516d03b4ed633cd507d53c3c88e57841c02ec"
+        },
+        "binding_name": "ci-new-hcloud-read",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "5bd7ac1ac1d115ab11eafdb751abe5e77dd391431c2be6d09b95b2d483b78fd0",
+        "capability": "observe_native_worker"
+      }
+    ],
+    "phase_observer": {
+      "mode": "native_worker_phase_observation_v1",
+      "name": "ci-phase-reader",
+      "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "adapter": {
+        "manifest_id": "641fa067-db06-5208-a430-b4d915b8f1ca",
+        "version": 1,
+        "checksum": "abcebe52d8430e8d906e059137bf9304b999a28c1f644019afeec7301bdce789",
+        "integration_type_id": "ad0cd449-a955-5c87-aa43-4c9382eb2b99",
+        "type_checksum": "07f352c419c270d98b68611ef9bdf0c432efff2623c2c9a428755f6e3132499d"
+      },
+      "scope_sha256": "980581dd6b38c4204b2a29aa7a3618e139c1e3cffa4df3c029b32797742522d1",
+      "realm_namespace": "infra",
+      "max_age_seconds": 30,
+      "quarantine_taint_key": "dakasa.io/native-worker-unadmitted"
+    },
+    "abort_inventory_observer": {
+      "mode": "native_worker_phase_observation_v1",
+      "name": "ci-abort-reader",
+      "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "adapter": {
+        "manifest_id": "96825ee9-c647-5343-a1ee-98ee2fd0709c",
+        "version": 1,
+        "checksum": "02d32b2bb71172c1979b2d954c6c3d5cd5880e72967c3f0059e057a8535aa86f",
+        "integration_type_id": "c231418c-39f7-5320-9473-8ef83cbb638e",
+        "type_checksum": "37097ad2901ce664c10e210351cd20f5926f868179fee467fe7fd1b78e5ca21b"
+      },
+      "scope_sha256": "aae5e71c361ce253543dc2a8c1ac1a476dbaf304283b9bb9129386d67e291104",
+      "realm_namespace": "infra",
+      "max_age_seconds": 30,
+      "quarantine_taint_key": "dakasa.io/native-worker-unadmitted"
+    },
+    "registry_writer": {
+      "adapter": {
+        "manifest_id": "29dd5305-ecdb-5368-8538-1a1652f4b800",
+        "version": 1,
+        "checksum": "6b07eb937693f26300e3e53306d02f2c9ed46c0ffb6c38636b01a325413613a4",
+        "integration_type_id": "85d0c34c-4eb7-56c2-a2ef-e74e55c82f93",
+        "type_checksum": "01174c58715df4c1e2f971c188b839f162fada548cfe02e745e00a113d37369f"
+      },
+      "binding_name": "ci-registry",
+      "principal_id": "ci-registry",
+      "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "scope_sha256": "3ff44fdee5503ff62fca5dfc13c17eac223cd8ad5bf3e4df5f6b0ee90eb9e795",
+      "capability": "ensure_native_worker_pool",
+      "max_permit_seconds": 30
+    },
+    "pre_admission_abort": {
+      "mode": "native_worker_pre_admission_abort_v1",
+      "workflow": {
+        "namespace": "infra",
+        "name": "abort-api"
+      },
+      "max_permit_seconds": 30
+    },
+    "network": {
+      "mode": "native_worker_floor_network_v1",
+      "writer": {
+        "adapter_id": "3d21855d-c39f-5296-b97b-b9fcbad5fa27",
+        "principal_id": "ci-floor-writer",
+        "binding_name": "ci-floor-writer",
+        "system_source_commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "scope_sha256": "efab2178a8955a00f086e7b989b3fb35574df9f5778dc24d34b09ecd2f3c7c3d"
+      },
+      "reader": {
+        "adapter_id": "13d70a49-8598-5890-b425-0ffb98cc441e",
+        "binding_name": "ci-floor-reader",
+        "system_source_commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "scope_sha256": "2a0802636b5ebc64cd9094c77755741ca395ec374eb5b6013c295b047ebf9df3"
+      },
+      "floor": {
+        "node_name": "ci-floor",
+        "node_uid": "8e717ab1-2fb0-5b4d-995e-a55c39b35546",
+        "provider_id": "hcloud://10000",
+        "cluster_uid": "9dfb9014-ac9c-5b24-b4b4-4f6a3cac4308",
+        "ca_sha256": "b5bd14cf37541bddb2b91b22c7aa37db94c4a04d65ecd2873c9dd8501b83b441",
+        "native_ipv4": "10.70.1.2",
+        "native_interface": "enp7s0"
+      },
+      "template": {
+        "schema": 1,
+        "guest_system_source_commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "interface": "wg-dakasa",
+        "mtu": 1380,
+        "transport_cidr": "10.81.0.0/24",
+        "floor_peer_ipv4": "10.81.0.2",
+        "floor_public_key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "listen_port": 51820,
+        "firewall_chain": "DAKASA_NATIVE",
+        "pod_cidr": "172.29.0.0/16",
+        "service_cidr": "172.30.0.0/16",
+        "cluster_dns_ipv4": "172.30.0.10",
+        "dns_name": "kubernetes.default.svc.cluster.local"
+      },
+      "template_sha256": "b0884c246d69c1b0f19344dc780d0e636c3d3c27203b065bc6221e0e5bfce9a2",
+      "max_permit_seconds": 30
+    },
+    "readiness_producer": {
+      "mode": "native_worker_probe_v1",
+      "name": "ci-readiness",
+      "namespace": "infra",
+      "namespace_uid": "9dfb9014-ac9c-5b24-b4b4-4f6a3cac4308",
+      "resource_writer": {
+        "adapter": {
+          "manifest_id": "fd680f6e-31b3-5d5a-8c96-fa843dc4b9da",
+          "version": 1,
+          "checksum": "32b44e7f7b4ec76821bd5e10ab52e4eb383c7ee68b0b2cd37911a373bc3dae77",
+          "integration_type_id": "b841a186-efb9-5749-b4fb-1e795a916125",
+          "type_checksum": "933996af3dabedca27d25f1e4895930f5bd9be5365b827d6fa524e3d72ccc52c"
+        },
+        "name": "ci-probe-writer",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "6038424449a4880afc74e719aa23b3ab831a72926a60cd8d8ffbb8d0ce11efb7",
+        "principal_id": "ci-probe-writer"
+      },
+      "resource_reader": {
+        "adapter": {
+          "manifest_id": "5a0e32d1-b91f-5e80-8bf5-3a55f34d03e0",
+          "version": 1,
+          "checksum": "b5cab80e488ecd3c0d3e2bb069f35e7c7a798cbdbb74019350e631ef0c9712b2",
+          "integration_type_id": "ed8d9abe-6571-5e98-b844-5cc5c2d6fc36",
+          "type_checksum": "74adb8004f18984c64c54ce1cc89c4a94cc73d277acb364c3c394b980681d2e9"
+        },
+        "name": "ci-probe-reader",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "4502a1f6523566c582be3fd171dd4f3e988096d24f6501579d7a4144f400d8ee"
+      },
+      "probe_image": "example.invalid/probe@sha256:a2729ad997da12855b67de407213ca309f376fbed31aceaf28e267da55553cc9",
+      "probe_source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "core_worker_image": "example.invalid/core@sha256:ac61b687c51a7a37b8d99644294c8cbdba6d92414cabbfc7b375956a6e88add6",
+      "core_worker_source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "startup_template_sha256": "98f6c7f485f7734248011d4b0f56abd053acf56e6e25107a5b864cf0f1bf4a0d"
+    },
+    "members": {
+      "mode": "native_worker_member_v1",
+      "name": "ci-members",
+      "writer": {
+        "adapter": {
+          "manifest_id": "90d7f5fb-d94f-5a1d-a031-e095618d5ffa",
+          "version": 1,
+          "checksum": "efefe295020f5aba571a23f280ca1575c9d63fff43ef74ef567beb6edd27eb2e",
+          "integration_type_id": "bb9df342-4446-5073-9dd0-c60baf47b13b",
+          "type_checksum": "96858c030a46641ab2b56388a2a3e67d44b2ae6e54b9cc6e6a137063155868e7"
+        },
+        "name": "ci-member-writer",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "dce7fa81be87b3234ff4c5d080b909dea6b0190b6d9f2c7140f377b42feb914c",
+        "principal_id": "ci-member-writer"
+      },
+      "reader": {
+        "adapter": {
+          "manifest_id": "5e279437-2aa2-5315-832d-e663bef8479e",
+          "version": 1,
+          "checksum": "8d1995bef3f9dd47151ae0c1471b35d43d01e91d58272c9f544866d75b397ce8",
+          "integration_type_id": "0d083232-8c40-5097-8eea-b31701eba61a",
+          "type_checksum": "1db4094b1e4c214ee5bc0b91b0f3de48b0b9a10cacdf80f31541dc8acb99b9bb"
+        },
+        "name": "ci-member-reader",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "89a2481544ad5edcafd9a64082278a1063b36d4adbdb2566c0bf584b483a6b83"
+      },
+      "allocator_fence_reader": {
+        "adapter": {
+          "manifest_id": "ddc21167-d558-5643-ae21-219c73520048",
+          "version": 1,
+          "checksum": "be1694995885df3c4462140aec90b73332501d9ca0a57460e9ecdbdf85b6b2a1",
+          "integration_type_id": "c1c2548d-b165-50d3-b191-9769526b11e7",
+          "type_checksum": "37d945f215ae5bf0a27b0141b8dea4579cbc3716c0a35c157a0c57861b6c77c4"
+        },
+        "name": "ci-fence-reader",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "5855e50e5c8f73e92a0eb87303c672c1c994f70a8231d0890f9e8117a474f88a"
+      },
+      "bootstrap_policy_sha256": "2926bd1484f31d63104bb31e4261fcdf939d4b487b1683f4e380dc87e6831d62",
+      "max_permit_seconds": 30,
+      "max_read_age_seconds": 30
+    },
+    "profile_transition": {
+      "mode": "native_worker_profile_transition_v1",
+      "reader": {
+        "adapter": {
+          "manifest_id": "e22064cc-a721-5428-b9d5-c35e3e1da699",
+          "version": 1,
+          "checksum": "a3df5bd8c0debd877f2c36a536c9b846f7c5d80b8ea40a49e7266cdd163b688c",
+          "integration_type_id": "2299554d-ab00-59c4-8f36-338eccef0103",
+          "type_checksum": "017d086bb7f1388dcd5c211b7a857ac209331554d0e594769a68465017107d54"
+        },
+        "binding_name": "ci-transition-read",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "672342ecff488906917f72e612a04c41afe5d2dd40a8ade9a60d0e34dcb2137f",
+        "max_age_seconds": 30
+      },
+      "writer": {
+        "adapter": {
+          "manifest_id": "568779c3-d061-56de-ae9c-538a025426b4",
+          "version": 1,
+          "checksum": "69f62d78d988c0bd6b7b5ba213e013aac0a89ad33737cab317804961ab4b1abe",
+          "integration_type_id": "c9d139bc-e11e-5ef5-bf24-6dd04ef9487c",
+          "type_checksum": "402f95647cb71a75b87bed8242876348e5bc0db17c7be857e60431f9f2343961"
+        },
+        "binding_name": "ci-transition-write",
+        "principal_id": "ci-transition-write",
+        "source_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "scope_sha256": "368592ee19db5a7a86ad70ca9b2abb61815da522ad0b131e3d4ca7097e2d7b73",
+        "max_permit_seconds": 30
+      }
+    }
+  }
+}

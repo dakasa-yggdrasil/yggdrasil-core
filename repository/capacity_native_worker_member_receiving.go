@@ -44,14 +44,18 @@ func (s *CapacityNativeWorkerMemberStore) ReceivingOriginalsJoined(ctx context.C
 	if ctx == nil || ctx.Err() != nil {
 		return ErrCapacityNativeReturnPending
 	}
-	st, e := s.acquire()
-	if e != nil {
-		return e
-	}
-	defer st.mu.RUnlock()
-	if !st.sealed.Load() || st.workers.Capacity.DB == nil {
+	if s == nil || s.state == nil {
 		return ErrCapacityNativeReturnPending
 	}
+	st := s.state
+	st.mu.RLock()
+	if st.closed || len(st.key) != 32 || !st.sealed.Load() || st.workers.Capacity.DB == nil {
+		st.mu.RUnlock()
+		return ErrCapacityNativeReturnPending
+	}
+	// Wait for read/sender borrowers WITHOUT an exclusive state lock: those
+	// borrowers may need to reacquire RLock to finish their custody.
+	st.mu.RUnlock()
 	st.readMu.Lock()
 	idle := st.readIdle
 	st.readMu.Unlock()
@@ -73,22 +77,33 @@ func (s *CapacityNativeWorkerMemberStore) ReceivingOriginalsJoined(ctx context.C
 			return ErrCapacityNativeReturnPending
 		}
 	}
+	// All already-entered state operations must leave before this sealed
+	// snapshot is attested. Actual new permission writes invalidate the marker
+	// under their RLock; Close itself never fabricates a receiving join.
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.closed || len(st.key) != 32 || !st.sealed.Load() {
+		return ErrCapacityNativeReturnPending
+	}
 	now := time.Now().UTC()
-	if e = st.memberOriginalJoins(ctx, now); e != nil {
+	if e := st.memberOriginalJoins(ctx, now); e != nil {
 		return ErrCapacityNativeReturnPending
 	}
-	if e = st.readOriginalJoins(ctx, now); e != nil {
+	if e := st.readOriginalJoins(ctx, now); e != nil {
 		return ErrCapacityNativeReturnPending
 	}
-	if e = st.providerOriginalJoins(ctx); e != nil {
+	if e := st.providerOriginalJoins(ctx); e != nil {
 		return ErrCapacityNativeReturnPending
 	}
-	if e = st.networkOriginalJoins(ctx, now); e != nil {
+	if e := st.networkOriginalJoins(ctx, now); e != nil {
 		return ErrCapacityNativeReturnPending
 	}
 	if ctx.Err() != nil {
 		return ErrCapacityNativeReturnPending
 	}
+	// Written only after Seal, all read borrowers, sender loans and exact
+	// original parsers joined. Merely calling Close is not this attestation.
+	st.receivingJoined.Store(true)
 	return nil
 }
 

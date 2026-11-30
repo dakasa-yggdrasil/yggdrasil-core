@@ -46,7 +46,7 @@ func (*nativeWorkerMemberOwner) MarshalJSON() ([]byte, error) {
 	return []byte(`{"private_native_member_installation":"redacted"}`), nil
 }
 
-func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, files nativeWorkerMemberFiles, broker func() *amqp.Connection, phase *capacity.NativeWorkerRPCClient, workers *repository.NativeWorkerConcreteRuntime, abortRuntime *repository.NativeWorkerConcreteAbortRuntime, network *repository.NativeWorkerConcreteNetworkRuntime, mutations map[string]*capacity.NativeWorkerRPCClient) (out *nativeWorkerMemberOwner, err error) {
+func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, files nativeWorkerMemberFiles, broker func() *amqp.Connection, phase *capacity.NativeWorkerRPCClient, workers *repository.NativeWorkerConcreteRuntime, abortRuntime *repository.NativeWorkerConcreteAbortRuntime, network *repository.NativeWorkerConcreteNetworkRuntime, mutations map[string]*capacity.NativeWorkerRPCClient, profiles ...*repository.CapacityNativeWorkerProfileTransitionStore) (out *nativeWorkerMemberOwner, err error) {
 	if ctx == nil || ctx.Err() != nil || db == nil || broker == nil || phase == nil || workers == nil || abortRuntime == nil || p.NativeWorkerLifecycleBinding == nil || p.NativeWorkerLifecycleBinding.Members == nil || p.NativeWorkerLifecycleBinding.PreAdmissionAbort == nil {
 		return nil, errNativeWorkerInstallation
 	}
@@ -100,7 +100,7 @@ func newNativeWorkerMemberOwner(ctx context.Context, db *sql.DB, policy model.Ma
 	// exact active recovery workflow; stock Bind has its distinct TLS parent.
 	base := repository.CapacityNativeWorkerStore{Capacity: repository.CapacityStore{DB: db, WorkflowID: wf.ID, ExecutorID: uuid.NewString(), ExecutionEnabled: os.Getenv("YGGDRASIL_CAPACITY_EXECUTION_ENABLED") == "true"}, Runtime: workers, Enabled: os.Getenv("YGGDRASIL_NATIVE_WORKER_LIFECYCLE_ENABLED") == "true"}
 	abort := &repository.CapacityNativeWorkerAbortStore{Workers: base, Runtime: abortRuntime, RecoveryWorkflowID: wf.ID, Enabled: os.Getenv("YGGDRASIL_NATIVE_WORKER_ABORT_ENABLED") == "true"}
-	o.store, e = repository.NewCapacityNativeWorkerMemberStoreWithAdmittedRetirementFromProtectedFile(base, policy, o.runtime, abort, network, message.NewNativeWorkerMemberProviderAbortPort(db, broker, mutations), message.NewNativeWorkerMemberAdmittedProviderPort(db, broker, mutations), abortRuntime, files.File, files.SHA256)
+	o.store, e = repository.NewCapacityNativeWorkerMemberStoreWithAdmittedRetirementFromProtectedFile(base, policy, o.runtime, abort, network, message.NewNativeWorkerMemberProviderAbortPort(db, broker, mutations), message.NewNativeWorkerMemberAdmittedProviderPort(db, broker, mutations), abortRuntime, files.File, files.SHA256, profiles...)
 	if e != nil {
 		return nil, errNativeWorkerInstallation
 	}

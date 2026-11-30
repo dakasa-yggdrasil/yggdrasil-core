@@ -593,6 +593,9 @@ func SummarizeNativeWorkerPool(b model.CapacityNativeWorkerPoolBinding, o *model
 // wrapper above; only separately verified same-parent retirement can continue.
 func SummarizeNativeWorkerPoolReadOnly(b model.CapacityNativeWorkerPoolBinding, o *model.CapacityNativeWorkerPoolObservation, expectedEpoch int64, now time.Time) (NativeWorkerPoolSummary, error) {
 	var s NativeWorkerPoolSummary
+	if o != nil && o.ProfileInventory != nil {
+		return s, fmt.Errorf("profile-transition inventory requires its private lifecycle")
+	}
 	if err := validateNativeWorkerBinding(b); err != nil {
 		return s, err
 	}

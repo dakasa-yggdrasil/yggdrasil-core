@@ -56,7 +56,7 @@ func (s *CapacityNativeWorkerMemberStore) finishAdmittedRetirement(ctx context.C
 		if st.sealed.Load() || actual.Revision != a.Revision || actual.State != "draining" || plan.State != "active" || plan.Identity.Mode != "admitted" || plan.Identity.Kind != "retirement" || plan.Identity.AdmittedParent == nil || plan.PhysicalAbsence == nil || plan.NodeAbsence == nil || plan.ProviderPermitID == uuid.Nil {
 			return errNativeMember
 		}
-		_, parentEnd, e := nativeMemberAdmittedParentTx(ctx, tx, policy, p, *plan.Identity.AdmittedParent, now)
+		parentEnd, e := st.admittedParentCurrentTx(ctx, tx, p, actual, plan, now)
 		if e != nil {
 			return e
 		}

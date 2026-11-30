@@ -153,8 +153,11 @@ func (st *nativeMemberStoreState) releaseRetirement(ctx context.Context, l nativ
 func (st *nativeMemberStoreState) admittedDemand(ctx context.Context, planID uuid.UUID) (nativeMemberAdmittedRetirementEvidence, time.Time, error) {
 	var empty nativeMemberAdmittedRetirementEvidence
 	plan, e := st.plan(ctx, planID)
-	if e != nil || plan.Identity.Kind != "retirement" || plan.Identity.Mode != "admitted" || plan.Identity.ParentKind != model.CapacityNativeWorkerAdmittedRetirementOrigin || plan.Identity.AdmittedParent == nil {
+	if e != nil || !nativeMemberAdmittedPlanParentValid(plan) {
 		return empty, time.Time{}, errNativeMember
+	}
+	if plan.Identity.ProfileParent != nil {
+		return st.profileRetirementDemand(ctx, plan)
 	}
 	parent := *plan.Identity.AdmittedParent
 	st.retirementMu.Lock()

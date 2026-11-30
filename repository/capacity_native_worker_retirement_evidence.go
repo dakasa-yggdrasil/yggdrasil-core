@@ -82,6 +82,9 @@ func (st *nativeMemberStoreState) admittedEvidenceTx(ctx context.Context, tx *sq
 		}
 		return time.Time{}, nil
 	}
+	if plan.Identity.ProfileParent != nil {
+		return st.profileRetirementEvidenceTx(ctx, tx, a, plan, evidence, q, now)
+	}
 	if evidence == nil || plan.Identity.AdmittedParent == nil || plan.Identity.ParentKind != model.CapacityNativeWorkerAdmittedRetirementOrigin || a.State != "draining" || !nativeMemberAdmittedWorkloadsSafe(q.cut) || evidence.WorkloadSnapshotSHA256 != q.cut.verified.state.WorkloadSnapshotSHA256 || evidence.OriginalDecisionSHA256 != plan.Identity.AdmittedParent.DecisionSHA256 {
 		return time.Time{}, errNativeMember
 	}

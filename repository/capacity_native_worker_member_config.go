@@ -191,20 +191,27 @@ func NewCapacityNativeWorkerMemberStoreFromProtectedFile(workers CapacityNativeW
 
 // Only protected composition installs the distinct admitted provider/read
 // ports. The legacy constructor keeps its original nil/HOLD semantics.
-func NewCapacityNativeWorkerMemberStoreWithAdmittedRetirementFromProtectedFile(workers CapacityNativeWorkerStore, policy model.Manifest, runtime NativeWorkerMemberRuntime, abort *CapacityNativeWorkerAbortStore, network *NativeWorkerConcreteNetworkRuntime, provider NativeWorkerMemberPrepareProviderFunc, admittedProvider NativeWorkerMemberPrepareAdmittedProviderFunc, reader NativeWorkerAdmittedRetirementReadRuntime, path, scope string) (*CapacityNativeWorkerMemberStore, error) {
+func NewCapacityNativeWorkerMemberStoreWithAdmittedRetirementFromProtectedFile(workers CapacityNativeWorkerStore, policy model.Manifest, runtime NativeWorkerMemberRuntime, abort *CapacityNativeWorkerAbortStore, network *NativeWorkerConcreteNetworkRuntime, provider NativeWorkerMemberPrepareProviderFunc, admittedProvider NativeWorkerMemberPrepareAdmittedProviderFunc, reader NativeWorkerAdmittedRetirementReadRuntime, path, scope string, profiles ...*CapacityNativeWorkerProfileTransitionStore) (*CapacityNativeWorkerMemberStore, error) {
 	if admittedProvider == nil || reader == nil || runtime == nil || reader.SourceCommit() != runtime.SourceCommit() {
 		return nil, ErrCapacityDisabled
 	}
-	return nativeMemberStoreFromProtectedFile(workers, policy, runtime, abort, network, provider, admittedProvider, reader, path, scope)
+	return nativeMemberStoreFromProtectedFile(workers, policy, runtime, abort, network, provider, admittedProvider, reader, path, scope, profiles...)
 }
 
-func nativeMemberStoreFromProtectedFile(workers CapacityNativeWorkerStore, policy model.Manifest, runtime NativeWorkerMemberRuntime, abort *CapacityNativeWorkerAbortStore, network *NativeWorkerConcreteNetworkRuntime, provider NativeWorkerMemberPrepareProviderFunc, admittedProvider NativeWorkerMemberPrepareAdmittedProviderFunc, reader NativeWorkerAdmittedRetirementReadRuntime, path, scope string) (*CapacityNativeWorkerMemberStore, error) {
+func nativeMemberStoreFromProtectedFile(workers CapacityNativeWorkerStore, policy model.Manifest, runtime NativeWorkerMemberRuntime, abort *CapacityNativeWorkerAbortStore, network *NativeWorkerConcreteNetworkRuntime, provider NativeWorkerMemberPrepareProviderFunc, admittedProvider NativeWorkerMemberPrepareAdmittedProviderFunc, reader NativeWorkerAdmittedRetirementReadRuntime, path, scope string, profiles ...*CapacityNativeWorkerProfileTransitionStore) (*CapacityNativeWorkerMemberStore, error) {
+	if len(profiles) > 1 || len(profiles) == 1 && profiles[0] == nil {
+		return nil, ErrCapacityDisabled
+	}
 	c, key, e := nativeMemberLoadConfig(path, scope, policy, capacity.CurrentGuestCoreSource())
 	defer clear(key)
 	if e != nil {
 		return nil, e
 	}
-	return NewCapacityNativeWorkerMemberStore(NativeWorkerMemberStoreConfig{Workers: workers, Policy: policy, Runtime: runtime, Abort: abort, Authority: c.Authority, Key: key, Enabled: true, ScopeSHA256: scope, Network: network, PrepareProvider: provider, PrepareAdmittedProvider: admittedProvider, RetirementReader: reader})
+	config := NativeWorkerMemberStoreConfig{Workers: workers, Policy: policy, Runtime: runtime, Abort: abort, Authority: c.Authority, Key: key, Enabled: true, ScopeSHA256: scope, Network: network, PrepareProvider: provider, PrepareAdmittedProvider: admittedProvider, RetirementReader: reader}
+	if len(profiles) == 1 {
+		config.ProfileTransitions = profiles[0]
+	}
+	return NewCapacityNativeWorkerMemberStore(config)
 }
 func NativeWorkerMemberCallbacksConfiguration(policy model.Manifest, path, scope string) ([]NativeWorkerMemberCallbackFiles, error) {
 	c, key, e := nativeMemberLoadConfig(path, scope, policy, capacity.CurrentGuestCoreSource())

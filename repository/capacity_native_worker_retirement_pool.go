@@ -201,11 +201,25 @@ func (st *nativeMemberStoreState) admittedPoolContinuity(ctx context.Context, tx
 }
 
 func (st *nativeMemberStoreState) admittedAbsentRegistrationBound(p model.CapacityPolicySpec, intent model.CapacityIntent, run uuid.UUID, observation *model.CapacityNativeWorkerPoolObservation, entry model.CapacityNativeWorkerRegistryEntry, a model.CapacityNativeWorkerAttempt, plan nativeMemberPlanRecord, child, provider nativeMemberRecord) bool {
-	parent, c, observed := plan.Identity.AdmittedParent, child.Context, child.Observed
+	parent := plan.Identity.AdmittedParent
 	if st == nil || observation == nil || p.NativeWorkerPoolBinding == nil || p.NativeWorkerLifecycleBinding == nil || p.NativeWorkerLifecycleBinding.Members == nil {
 		return false
 	}
-	if parent == nil || parent.DispatchRunID != run.String() || parent.IntentGeneration != intent.Generation || parent.IntentFencingToken != intent.FencingToken || parent.LeaseOwner != intent.LeaseOwner || parent.LeaseExecutorID != intent.LeaseExecutorID || parent.DecisionSHA256 != nativeMemberDigest(intent.Decision) || plan.Identity.PolicyID != st.policy.ID || plan.Identity.Namespace != st.policy.Metadata.Namespace || plan.Identity.PolicyChecksum != st.policy.Checksum || plan.Identity.SourceCommit != p.NativeWorkerLifecycleBinding.SourceCommit || plan.Identity.AttemptID != a.ID || plan.Identity.SubjectUID != a.NodeUID || plan.Identity.PoolUID != p.NativeWorkerPoolBinding.PoolUID || plan.Identity.Epoch != p.NativeWorkerPoolBinding.ExpectedPoolEpoch || plan.State != "active" || a.State != "draining" || a.PolicyID != st.policy.ID || a.Namespace != st.policy.Metadata.Namespace || a.PolicyChecksum != st.policy.Checksum || a.SourceCommit != p.NativeWorkerLifecycleBinding.SourceCommit || a.PoolUID != p.NativeWorkerPoolBinding.PoolUID || a.PoolEpoch != p.NativeWorkerPoolBinding.ExpectedPoolEpoch || a.Registry != p.NativeWorkerPoolBinding.RegistryRef || a.Physical == nil || plan.PhysicalAbsence == nil || !nativeMemberPhysicalAbsent(*plan.PhysicalAbsence) || plan.PhysicalAbsence.ObservedAt.IsZero() || plan.PhysicalAbsence.ObservedAt.After(observation.ObservedAt) || plan.ProviderDispatchStartedAt == nil || provider.DispatchStartedAt == nil || plan.ProviderPermitID == uuid.Nil || provider.State != "observed" || provider.Context.PermitID != plan.ProviderPermitID.String() {
+	if parent == nil || plan.Identity.ProfileParent != nil || parent.DispatchRunID != run.String() || parent.IntentGeneration != intent.Generation || parent.IntentFencingToken != intent.FencingToken || parent.LeaseOwner != intent.LeaseOwner || parent.LeaseExecutorID != intent.LeaseExecutorID || parent.DecisionSHA256 != nativeMemberDigest(intent.Decision) {
+		return false
+	}
+	return st.admittedAbsentRegistrationBodyBound(p, observation, entry, a, plan, child, provider)
+}
+
+// Parent authorization is checked separately by each closed origin. The
+// actual provider, billing, delete-Node and exact registry-entry custody is
+// identical and never substitutes an absent registration for a useful Node.
+func (st *nativeMemberStoreState) admittedAbsentRegistrationBodyBound(p model.CapacityPolicySpec, observation *model.CapacityNativeWorkerPoolObservation, entry model.CapacityNativeWorkerRegistryEntry, a model.CapacityNativeWorkerAttempt, plan nativeMemberPlanRecord, child, provider nativeMemberRecord) bool {
+	c, observed := child.Context, child.Observed
+	if st == nil || observation == nil || p.NativeWorkerPoolBinding == nil || p.NativeWorkerLifecycleBinding == nil || p.NativeWorkerLifecycleBinding.Members == nil {
+		return false
+	}
+	if plan.Identity.PolicyID != st.policy.ID || plan.Identity.Namespace != st.policy.Metadata.Namespace || plan.Identity.PolicyChecksum != st.policy.Checksum || plan.Identity.SourceCommit != p.NativeWorkerLifecycleBinding.SourceCommit || plan.Identity.AttemptID != a.ID || plan.Identity.SubjectUID != a.NodeUID || plan.Identity.PoolUID != p.NativeWorkerPoolBinding.PoolUID || plan.Identity.Epoch != p.NativeWorkerPoolBinding.ExpectedPoolEpoch || plan.State != "active" || a.State != "draining" || a.PolicyID != st.policy.ID || a.Namespace != st.policy.Metadata.Namespace || a.PolicyChecksum != st.policy.Checksum || a.SourceCommit != p.NativeWorkerLifecycleBinding.SourceCommit || a.PoolUID != p.NativeWorkerPoolBinding.PoolUID || a.PoolEpoch != p.NativeWorkerPoolBinding.ExpectedPoolEpoch || a.Registry != p.NativeWorkerPoolBinding.RegistryRef || a.Physical == nil || plan.PhysicalAbsence == nil || !nativeMemberPhysicalAbsent(*plan.PhysicalAbsence) || plan.PhysicalAbsence.ObservedAt.IsZero() || plan.PhysicalAbsence.ObservedAt.After(observation.ObservedAt) || plan.ProviderDispatchStartedAt == nil || provider.DispatchStartedAt == nil || plan.ProviderPermitID == uuid.Nil || provider.State != "observed" || provider.Context.PermitID != plan.ProviderPermitID.String() {
 		return false
 	}
 	b, pool := p.NativeWorkerLifecycleBinding.Members, p.NativeWorkerPoolBinding

@@ -20,11 +20,14 @@ func (st *nativeMemberStoreState) grantCurrentTx(ctx context.Context, tx *sql.Tx
 		return e
 	}
 	plan, e := nativeMemberPlanLoadTx(ctx, tx, st.policy, planID)
-	admittedParent := plan.Identity.Kind == "retirement" && plan.Identity.Mode == "admitted" && plan.Identity.ParentKind == model.CapacityNativeWorkerAdmittedRetirementOrigin && plan.Identity.AdmittedParent != nil
+	admittedParent := nativeMemberAdmittedPlanParentValid(plan)
 	if e != nil || plan.State != "active" || plan.Identity.SourceCommit != a.SourceCommit || plan.Identity.BirthSHA256 != a.BirthSHA256 || !admittedParent && (plan.Identity.Generation != a.Generation || plan.Identity.Fence != a.FencingToken) {
 		return errNativeMember
 	}
 	if e = st.parentCurrentTx(ctx, tx, p, a, plan.Identity.Kind, now); e != nil {
+		return e
+	}
+	if e = st.profileRetirementChildCurrentTx(ctx, tx, a, plan, r, now); e != nil {
 		return e
 	}
 	mode, receipt, e := nativeMemberModeTx(ctx, tx, a)
@@ -150,6 +153,7 @@ func (s *CapacityNativeWorkerMemberStore) Redeem(ctx context.Context, in model.C
 		current.SettlementTokenSHA256 = tokenSHA
 		current.RedeemedAt = &now
 		current.Revision++
+		st.receivingJoined.Store(false)
 		if e := nativeMemberWriteTx(ctx, tx, st.policy, *current, false, now); e != nil {
 			return e
 		}

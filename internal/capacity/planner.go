@@ -189,6 +189,9 @@ func assessObservedPool(p model.CapacityPolicySpec, a model.CapacityAssessment, 
 					}
 				}
 			}
+			if p.NativeWorkerLifecycleBinding != nil && p.NativeWorkerLifecycleBinding.ProfileTransition != nil {
+				return selectNativeProfileMarket(p, marketProfiles, a, units, now, repair)
+			}
 			return selectMarketProfile(p, marketProfiles, units, now, repair)
 		}
 		return selectEligibleProfile(p, units, now, repair)
@@ -297,7 +300,7 @@ func assessObservedPool(p model.CapacityPolicySpec, a model.CapacityAssessment, 
 			if marketErr != nil {
 				return holdUnknown(d, "market_evidence_unavailable"), nil
 			}
-			return economicMarketDecision(p, marketProfiles, s, d, now), nil
+			return economicMarketDecisionWithPlanning(p, marketProfiles, a, d, now), nil
 		}
 		return d, nil
 	}

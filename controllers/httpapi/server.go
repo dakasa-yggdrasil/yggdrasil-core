@@ -1054,6 +1054,10 @@ func (s *Server) requireAuthenticatedConsoleAPIs(next http.Handler) http.Handler
 			s.serveOriginalCanaryAuthority(w, r)
 			return
 		}
+		if nativeWorkerProfileTransitionPath(r.URL.Path) {
+			s.serveNativeWorkerProfileTransition(w, r, s.capacityMutationCredential(r))
+			return
+		}
 		if nativeWorkerNetworkPath(r.URL.Path) {
 			s.serveNativeWorkerNetworkRequest(w, r, s.capacityMutationCredential(r))
 			return
@@ -1476,6 +1480,7 @@ type Server struct {
 	nativeWorkerAbortRuntime        repository.NativeWorkerAbortRuntime
 	nativeWorkerMembers             *repository.CapacityNativeWorkerMemberStore
 	nativeWorkerNetworkRuntime      repository.NativeWorkerNetworkRuntime
+	nativeWorkerProfileTransitions  *repository.CapacityNativeWorkerProfileTransitionStore
 	capacityGuestPrincipals         []capacityGuestPrincipal
 	capacityHostFactoryPrincipals   []hostFactoryPrincipal
 	snapshotHMACSecret              []byte

@@ -40,14 +40,16 @@ type NativeWorkerPhaseAuthorityRuntime interface {
 var ErrCapacityNativeReturnPending = errors.New("original Native return is still pending; GET-only receive")
 
 type CapacityNativeWorkerStore struct {
-	Capacity         CapacityStore
-	Runtime          NativeWorkerRuntime
-	Enabled          bool                                       // Separate process gate, default false.
-	authority        *model.CapacityNativeWorkerPoolObservation // Private per-call observation.
-	phaseAuthority   *model.CapacityNativeWorkerPhaseReadObservation
-	commandExpiresAt time.Time                        // Private immutable original actor command deadline.
-	Members          *CapacityNativeWorkerMemberStore // Protected opt-in; no manifest installs a port.
-	memberFence      *nativeMemberAllocatorPreflight
+	Capacity           CapacityStore
+	Runtime            NativeWorkerRuntime
+	Enabled            bool                                       // Separate process gate, default false.
+	authority          *model.CapacityNativeWorkerPoolObservation // Private per-call observation.
+	phaseAuthority     *model.CapacityNativeWorkerPhaseReadObservation
+	commandExpiresAt   time.Time                        // Private immutable original actor command deadline.
+	Members            *CapacityNativeWorkerMemberStore // Protected opt-in; no manifest installs a port.
+	memberFence        *nativeMemberAllocatorPreflight
+	profileTransitions *CapacityNativeWorkerProfileTransitionStore
+	profileUse         *nativeProfileWorkerUse
 }
 
 // Authenticate outside transaction locks. A fresh Lease read is necessary but
@@ -60,6 +62,12 @@ func (s CapacityNativeWorkerStore) authenticate(ctx context.Context, policy mode
 	p, err := parseCapacityPolicy(policy)
 	if err != nil || p.NativeWorkerLifecycleBinding == nil {
 		return s, ErrCapacityDisabled
+	}
+	if s.profileUse != nil {
+		s, err = s.freshProfileUse(ctx)
+		if err != nil {
+			return s, err
+		}
 	}
 	if p.NativeWorkerLifecycleBinding.PhaseObserver != nil {
 		reader, ok := s.Runtime.(NativeWorkerPhaseAuthorityRuntime)
@@ -142,6 +150,9 @@ func (s CapacityNativeWorkerStore) current(ctx context.Context, tx *sql.Tx, poli
 	}
 	if !active {
 		return old, ErrCapacityMutationAuthorization
+	}
+	if s.profileUse != nil {
+		return s.currentProfileTx(ctx, tx, policy, a, now)
 	}
 	var err error
 	old, err = loadCapacityIntent(ctx, tx, policy.Metadata.Namespace, p, true)
@@ -372,7 +383,7 @@ func (s CapacityNativeWorkerStore) Redeem(ctx context.Context, policy model.Mani
 		if err != nil {
 			return err
 		}
-		budget, err := nativeAttemptCreationBudget(parent, now)
+		budget, err := s.creationBudget(parent, now)
 		if err != nil {
 			return err
 		}
@@ -390,9 +401,13 @@ func (s CapacityNativeWorkerStore) Redeem(ctx context.Context, policy model.Mani
 		if err != nil {
 			return err
 		}
+		assessment := parent.Assessment
+		if s.profileUse != nil {
+			assessment = s.profileUse.assessment
+		}
 		if a.State != "reserved" || a.Generation != parent.Generation || a.FencingToken != parent.FencingToken || a.Profile != parent.Decision.Profile ||
 			a.PoolEpoch != p.NativeWorkerPoolBinding.ExpectedPoolEpoch || a.SourceCommit != p.NativeWorkerLifecycleBinding.SourceCommit ||
-			parent.Assessment.Market == nil || !parent.Assessment.Market.ValidUntil.After(now) {
+			assessment.Market == nil || !assessment.Market.ValidUntil.After(now) {
 			return ErrCapacityConflict
 		}
 		matched := false
@@ -408,7 +423,7 @@ func (s CapacityNativeWorkerStore) Redeem(ctx context.Context, policy model.Mani
 			if e := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); e != nil {
 				return e
 			}
-			if s.Members == nil || s.Members.allocatorCurrentTx(ctx, tx, p, a, s.memberFence, now) != nil || parent.LeaseExpiresAt == nil || !parent.LeaseExpiresAt.After(now) || !s.commandExpiresAt.IsZero() && !s.commandExpiresAt.After(now) || !parent.Assessment.Market.ValidUntil.After(now) {
+			if s.Members == nil || s.Members.allocatorCurrentTx(ctx, tx, p, a, s.memberFence, now) != nil || !s.currentAvailability(parent).After(now) || !s.commandExpiresAt.IsZero() && !s.commandExpiresAt.After(now) || !assessment.Market.ValidUntil.After(now) {
 				return ErrCapacityLease
 			}
 		}

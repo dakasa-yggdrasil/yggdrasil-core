@@ -187,6 +187,10 @@ func (s CapacityNativeWorkerCommandStore) bound(ctx context.Context, policy mode
 	w := s.Workers
 	w.Capacity.ExecutorID, w.Capacity.WorkflowID = c.ExecutorID, c.WorkflowID
 	w.commandExpiresAt = c.ExpiresAt
+	w, err = w.profileRight(ctx, policy, a.ID, "capacity_native_worker_attempts", a.ID)
+	if err != nil {
+		return s.Workers, c, a, err
+	}
 	return w, c, a, nil
 }
 
@@ -214,7 +218,7 @@ func (s CapacityNativeWorkerCommandStore) Read(ctx context.Context, policy model
 		if e != nil {
 			return e
 		}
-		budget, e := nativeAttemptCreationBudget(parent, now)
+		budget, e := authenticated.creationBudget(parent, now)
 		if e != nil {
 			return e
 		}

@@ -137,6 +137,9 @@ func guardCapacityPolicyPublicationTx(ctx context.Context, tx *sql.Tx, namespace
 		if err := guardWorkloadPolicyPublicationTx(ctx, tx, scope); err != nil {
 			return err
 		}
+		if err := guardNativeProfilePolicyPublicationTx(ctx, tx, scope); err != nil {
+			return err
+		}
 	}
 	if _, err := capacityPolicyPublicationRows(ctx, tx, namespace, name, true); err != nil {
 		return err

@@ -169,12 +169,47 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 		if err != nil {
 			return err
 		}
+		if scope.ProfileTransitions != nil {
+			workers, err = workers.WithProfileTransitions(scope.ProfileTransitions)
+			if err != nil {
+				return err
+			}
+		}
+		runProfile := func() error {
+			if admissionOnly || scope.ProfileTransitions == nil || p.NativeWorkerLifecycleBinding.ProfileTransition == nil {
+				return errNativeWorkerReceiving
+			}
+			completed, err := scope.ProfileTransitions.RunProfileTransition(callCtx, store, func(c context.Context, session *repository.NativeWorkerExecutionSession, child model.CapacityNativeWorkerAttempt) error {
+				e := nativeWorkerExecutionAdvanceChild(c, conn, db, policy, p, scope, workers, session, child, false)
+				if errors.Is(e, errNativeWorkerReceiving) {
+					return repository.ErrCapacityNativeReturnPending
+				}
+				return e
+			})
+			if err != nil {
+				return err
+			}
+			result.Metadata = map[string]any{"mode": model.CapacityNativeWorkerProfileTransitionMode, "intent": completed, "provider_execution_enabled": true}
+			return nil
+		}
+		if scope.ProfileTransitions != nil {
+			pending, err := scope.ProfileTransitions.HasPendingTransition(callCtx)
+			if err != nil {
+				return err
+			}
+			if pending {
+				// The ordinary pool reader intentionally refuses overlap. Restore
+				// the already installed126 owner before that allocation path.
+				return runProfile()
+			}
+		}
 		parent, err := store.Observe(callCtx, policy)
 		if err != nil {
 			return err
 		}
 		if parent.Phase == "proposed" {
-			if admissionOnly || (parent.Decision.Action != "expand" && parent.Decision.Action != "drain") || parent.Decision.Profile != parent.Assessment.Snapshot.Profile {
+			profilePrepare := scope.ProfileTransitions != nil && p.NativeWorkerLifecycleBinding.ProfileTransition != nil && parent.Decision.Action == "prepare" && parent.Decision.Profile != parent.Assessment.Snapshot.Profile
+			if admissionOnly || !profilePrepare && ((parent.Decision.Action != "expand" && parent.Decision.Action != "drain") || parent.Decision.Profile != parent.Assessment.Snapshot.Profile) {
 				return errNativeWorkerReceiving
 			}
 			a := model.CapacityAssessment{}
@@ -194,6 +229,9 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 			if err != nil {
 				return err
 			}
+		}
+		if parent.Phase == "preparing" && parent.Decision.Action == "prepare" && parent.Decision.Profile != parent.BaselineSnapshot.Profile {
+			return runProfile()
 		}
 		if parent.Phase == "draining" && parent.Decision.Action == "drain" {
 			if admissionOnly || scope.Members == nil || contextRead == nil {
@@ -262,81 +300,7 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 			return err
 		}
 		result.Metadata = map[string]any{"mode": "native_worker_pool_v1", "attempt_id": a.ID.String(), "state": a.State, "receiving": true, "provider_execution_enabled": true}
-		if a.State == "reserved" {
-			if admissionOnly {
-				return errNativeWorkerReceiving
-			}
-			b := a.Execution
-			send, err := prepareNativeWorkerExecutionRPC(callCtx, conn, db, scope.ProviderMutations[a.Profile], b.Adapter, a.Profile, b.BindingName, b.SDKSourceCommit, b.ScopeSHA256, b.EnsureCapability, map[string]any{"binding_name": b.BindingName, "attempt_id": a.ID.String()})
-			if err != nil {
-				return err
-			}
-			won, err := session.ClaimDispatch(callCtx, a.ID, "provider_create", a.ID)
-			if err != nil {
-				return err
-			}
-			if !won {
-				return errNativeWorkerReceiving
-			}
-			// Original SDK callback/custody is authoritative even if RPC fails.
-			_ = send()
-			_ = workers.ReceiveNativeExecution(callCtx, policy)
-			return errNativeWorkerReceiving
-		}
-		if a.State == "send_started" || a.State == "unknown" {
-			_, _ = session.Record(callCtx, a.ID)
-			return errNativeWorkerReceiving
-		}
-		if a.State != "acknowledged" && a.State != "registered" {
-			return errNativeWorkerReceiving
-		}
-		if a.State == "acknowledged" {
-			g, err := session.Network(callCtx, scope.Network, a.ID)
-			if err != nil {
-				return err
-			}
-			networkPermitID, parseErr := uuid.Parse(g.PermitID)
-			if parseErr != nil || networkPermitID == uuid.Nil || networkPermitID.String() != g.PermitID {
-				return errNativeWorkerReceiving
-			}
-			if g.State != "observed" {
-				if g.State == "issued" {
-					won, err := session.ClaimDispatch(callCtx, a.ID, "network_install", networkPermitID)
-					if err != nil {
-						return err
-					}
-					if won {
-						_, _ = scope.Network.RequestNetworkMutation(callCtx, policy, "install", networkPermitID)
-					}
-				}
-				g, err = session.ReconcileNetwork(callCtx, scope.Network, networkPermitID)
-				if err != nil || g.State != "observed" {
-					return errNativeWorkerReceiving
-				}
-			}
-			if err = nativeWorkerExecutionPhase(callCtx, conn, db, policy, p, scope, session, a, "register"); err != nil {
-				return err
-			}
-			_, err = session.Record(callCtx, a.ID)
-			if err != nil {
-				return err
-			}
-			return errNativeWorkerReceiving
-		}
-		if os.Getenv("YGGDRASIL_CAPACITY_ADMISSION_ENABLED") != "true" {
-			return errNativeWorkerReceiving
-		}
-		if err = nativeWorkerExecutionPhase(callCtx, conn, db, policy, p, scope, session, a, "admit_registry"); err != nil {
-			return err
-		}
-		if err = nativeWorkerExecutionPhase(callCtx, conn, db, policy, p, scope, session, a, "release_quarantine"); err != nil {
-			return err
-		}
-		_, err = session.Record(callCtx, a.ID)
-		if err != nil {
-			return err
-		}
-		return errNativeWorkerReceiving
+		return nativeWorkerExecutionAdvanceChild(callCtx, conn, db, policy, p, scope, workers, session, a, admissionOnly)
 	})
 	if err != nil {
 		safe := fail(err)
@@ -348,6 +312,87 @@ func executeCapacityNativeWorkerExecution(ctx context.Context, conn *amqp.Connec
 	}
 	result.Status, result.Error, result.FinishedAt = "succeeded", "", time.Now().UTC()
 	return result
+}
+
+// One protected child step, shared by the ordinary and explicit126 owner.
+// Existing dispatch/opaque callback/original receiving barriers are unchanged.
+func nativeWorkerExecutionAdvanceChild(callCtx context.Context, conn *amqp.Connection, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, scope NativeWorkerExecutionScope, workers repository.CapacityNativeWorkerStore, session *repository.NativeWorkerExecutionSession, a model.CapacityNativeWorkerAttempt, admissionOnly bool) error {
+	var err error
+	if a.State == "reserved" {
+		if admissionOnly {
+			return errNativeWorkerReceiving
+		}
+		b := a.Execution
+		send, err := prepareNativeWorkerExecutionRPC(callCtx, conn, db, scope.ProviderMutations[a.Profile], b.Adapter, a.Profile, b.BindingName, b.SDKSourceCommit, b.ScopeSHA256, b.EnsureCapability, map[string]any{"binding_name": b.BindingName, "attempt_id": a.ID.String()})
+		if err != nil {
+			return err
+		}
+		won, err := session.ClaimDispatch(callCtx, a.ID, "provider_create", a.ID)
+		if err != nil {
+			return err
+		}
+		if !won {
+			return errNativeWorkerReceiving
+		}
+		// Original SDK callback/custody is authoritative even if RPC fails.
+		_ = send()
+		_ = workers.ReceiveNativeExecution(callCtx, policy)
+		return errNativeWorkerReceiving
+	}
+	if a.State == "send_started" || a.State == "unknown" {
+		_, _ = session.Record(callCtx, a.ID)
+		return errNativeWorkerReceiving
+	}
+	if a.State != "acknowledged" && a.State != "registered" {
+		return errNativeWorkerReceiving
+	}
+	if a.State == "acknowledged" {
+		g, err := session.Network(callCtx, scope.Network, a.ID)
+		if err != nil {
+			return err
+		}
+		networkPermitID, parseErr := uuid.Parse(g.PermitID)
+		if parseErr != nil || networkPermitID == uuid.Nil || networkPermitID.String() != g.PermitID {
+			return errNativeWorkerReceiving
+		}
+		if g.State != "observed" {
+			if g.State == "issued" {
+				won, err := session.ClaimDispatch(callCtx, a.ID, "network_install", networkPermitID)
+				if err != nil {
+					return err
+				}
+				if won {
+					_, _ = scope.Network.RequestNetworkMutation(callCtx, policy, "install", networkPermitID)
+				}
+			}
+			g, err = session.ReconcileNetwork(callCtx, scope.Network, networkPermitID)
+			if err != nil || g.State != "observed" {
+				return errNativeWorkerReceiving
+			}
+		}
+		if err = nativeWorkerExecutionPhase(callCtx, conn, db, policy, p, scope, session, a, "register"); err != nil {
+			return err
+		}
+		_, err = session.Record(callCtx, a.ID)
+		if err != nil {
+			return err
+		}
+		return errNativeWorkerReceiving
+	}
+	if os.Getenv("YGGDRASIL_CAPACITY_ADMISSION_ENABLED") != "true" {
+		return errNativeWorkerReceiving
+	}
+	if err = nativeWorkerExecutionPhase(callCtx, conn, db, policy, p, scope, session, a, "admit_registry"); err != nil {
+		return err
+	}
+	if err = nativeWorkerExecutionPhase(callCtx, conn, db, policy, p, scope, session, a, "release_quarantine"); err != nil {
+		return err
+	}
+	_, err = session.Record(callCtx, a.ID)
+	if err != nil {
+		return err
+	}
+	return errNativeWorkerReceiving
 }
 
 func nativeWorkerExecutionPhase(ctx context.Context, conn *amqp.Connection, db *sql.DB, policy model.Manifest, p model.CapacityPolicySpec, scope NativeWorkerExecutionScope, session *repository.NativeWorkerExecutionSession, a model.CapacityNativeWorkerAttempt, action string) error {

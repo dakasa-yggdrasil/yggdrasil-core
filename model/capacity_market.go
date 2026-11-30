@@ -269,13 +269,13 @@ func decodeCapacityMarketJSON(raw []byte, out any) error {
 					if e != nil || !ok || !capacityMarketJSONKey.MatchString(s) || seen[s] {
 						return fmt.Errorf("duplicate capacity market JSON field")
 					}
-					// Only the new optional pool field needs this additional literal
+					// Only the new optional pool fields need this additional literal
 					// check. Inspect ORIGINAL RPC bytes before maps normalize aliases;
 					// every legacy key and all values keep their previous framing.
-					if s == "absent_registrations" {
+					if s == "absent_registrations" || s == "profile_inventory" {
 						lexeme := bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(raw[start:d.InputOffset()]), []byte(",")))
-						if !bytes.Equal(lexeme, []byte(`"absent_registrations"`)) {
-							return fmt.Errorf("literal absent Native registration key required")
+						if !bytes.Equal(lexeme, []byte(`"`+s+`"`)) {
+							return fmt.Errorf("literal optional Native inventory key required")
 						}
 					}
 					seen[s] = true

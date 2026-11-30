@@ -32,9 +32,17 @@ func (s *CapacityNativeWorkerMemberStore) nextAdmittedSeed(ctx context.Context, 
 		if e != nil || st.sealed.Load() || plan.Identity.Kind != "retirement" || plan.Identity.Mode != "admitted" || plan.Identity.AdmittedParent == nil || plan.State != "active" && plan.State != "preparing" {
 			return errNativeMember
 		}
-		_, end, e := nativeMemberAdmittedParentTx(ctx, tx, st.policy, p, *plan.Identity.AdmittedParent, now)
+		end, e := st.admittedParentCurrentTx(ctx, tx, p, a, plan, now)
 		if e != nil {
 			return e
+		}
+		var profileClaim *model.CapacityNativeWorkerProfileTransitionClaim
+		if plan.Identity.ProfileParent != nil {
+			captured, _, err := st.profileRetirementParentCurrentTx(ctx, tx, a, plan, now)
+			if err != nil {
+				return err
+			}
+			profileClaim = &captured
 		}
 		capability := capacity.NativeWorkerMemberCapability(action, "retirement")
 		if capability == "" || action == "bind_pod" || action == "evict_pod" && pod == nil || action != "evict_pod" && pod != nil {
@@ -89,7 +97,7 @@ func (s *CapacityNativeWorkerMemberStore) nextAdmittedSeed(ctx context.Context, 
 		if capacity.NativeWorkerMemberContextValid(p, a, c, now, true) != nil {
 			return errNativeMember
 		}
-		if e = nativeMemberWriteTx(ctx, tx, st.policy, nativeMemberRecord{Context: c, State: "preparing", Revision: 1}, true, now); e != nil {
+		if e = nativeMemberWriteTx(ctx, tx, st.policy, nativeMemberRecord{Context: c, State: "preparing", Revision: 1, ProfileClaim: profileClaim}, true, now); e != nil {
 			return e
 		}
 		out = c

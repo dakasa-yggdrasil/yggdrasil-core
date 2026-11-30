@@ -96,7 +96,10 @@ func (s *NativeWorkerExecutionSession) ClaimDispatch(ctx context.Context, id uui
 	if s == nil || target == uuid.Nil || (operation != "provider_create" && operation != "registry_phase" && operation != "network_install") {
 		return false, ErrCapacityDisabled
 	}
-	bound, err := s.workers.authenticate(ctx, s.policy)
+	bound, err := s.profileDispatchRight(ctx, id, operation, target)
+	if err == nil {
+		bound, err = bound.authenticate(ctx, s.policy)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -169,7 +172,11 @@ func (s *NativeWorkerExecutionSession) Phase(ctx context.Context, runtime Native
 	if !errors.Is(err, sql.ErrNoRows) {
 		return zero, err
 	}
-	return (CapacityNativeWorkerPhaseStore{Workers: s.workers, Runtime: runtime, Enabled: true, Members: s.workers.Members}).Issue(ctx, s.policy, s.authority, id, action)
+	workers, err := s.profileNewRight(id)
+	if err != nil {
+		return zero, err
+	}
+	return (CapacityNativeWorkerPhaseStore{Workers: workers, Runtime: runtime, Enabled: true, Members: s.workers.Members}).Issue(ctx, s.policy, s.authority, id, action)
 }
 
 func (s *NativeWorkerExecutionSession) ReconcilePhase(ctx context.Context, runtime NativeWorkerPhaseRuntime, id uuid.UUID) (model.CapacityNativeWorkerPhasePermit, error) {
@@ -206,7 +213,11 @@ func (s *NativeWorkerExecutionSession) Network(ctx context.Context, runtime Nati
 	if !errors.Is(err, sql.ErrNoRows) {
 		return zero, err
 	}
-	return (CapacityNativeWorkerNetworkStore{Workers: s.workers, Runtime: runtime, Enabled: true}).Begin(ctx, s.policy, id, "install")
+	workers, err := s.profileNewRight(id)
+	if err != nil {
+		return zero, err
+	}
+	return (CapacityNativeWorkerNetworkStore{Workers: workers, Runtime: runtime, Enabled: true}).Begin(ctx, s.policy, id, "install")
 }
 
 func (s *NativeWorkerExecutionSession) ReconcileNetwork(ctx context.Context, runtime NativeWorkerNetworkRuntime, id uuid.UUID) (model.CapacityNativeWorkerNetworkGrant, error) {

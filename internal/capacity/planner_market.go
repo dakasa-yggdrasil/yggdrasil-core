@@ -37,6 +37,11 @@ func selectMarketProfile(p model.CapacityPolicySpec, profiles []MarketProfile, u
 // Price-only replacement has an independent dwell. Its identity includes only
 // stable operator declarations: a fresh quote timestamp cannot reset it.
 func economicMarketDecision(p model.CapacityPolicySpec, profiles []MarketProfile, snapshot model.CapacitySnapshot, d model.CapacityDecision, now time.Time) model.CapacityDecision {
+	return economicMarketDecisionWithPlanning(p, profiles, model.CapacityAssessment{Snapshot: snapshot}, d, now)
+}
+
+func economicMarketDecisionWithPlanning(p model.CapacityPolicySpec, profiles []MarketProfile, a model.CapacityAssessment, d model.CapacityDecision, now time.Time) model.CapacityDecision {
+	snapshot := a.Snapshot
 	b := p.MarketBinding
 	reset := func(reason string) model.CapacityDecision {
 		d.Reason = reason
@@ -47,6 +52,9 @@ func economicMarketDecision(p model.CapacityPolicySpec, profiles []MarketProfile
 		return reset("within_envelope")
 	}
 	selected, ok := selectMarketProfile(p, profiles, snapshot.Units, now, false)
+	if p.NativeWorkerLifecycleBinding != nil && p.NativeWorkerLifecycleBinding.ProfileTransition != nil {
+		selected, ok = selectNativeProfileMarket(p, profiles, a, snapshot.Units, now, false)
+	}
 	if !ok {
 		return reset("validated_market_profile_unavailable")
 	}
@@ -66,8 +74,9 @@ func economicMarketDecision(p model.CapacityPolicySpec, profiles []MarketProfile
 		return reset("current_market_cost_unavailable")
 	}
 	oldCost, oldErr := MarketLowerCost(*current, snapshot.Units)
-	newCost, newErr := MarketCost(*replacement, snapshot.Units)
-	if oldErr != nil || newErr != nil || oldCost <= newCost {
+	physicalUnits, unitsErr := NativeWorkerProfileTransitionPlanningUnits(p, a, selected.Name, snapshot.Units, now)
+	newCost, newErr := MarketCost(*replacement, physicalUnits)
+	if oldErr != nil || newErr != nil || unitsErr != nil || oldCost <= newCost {
 		return reset("economic_savings_unproven")
 	}
 	savings := oldCost - newCost // Both totals include the same horizon and all declared switch/overlap costs.

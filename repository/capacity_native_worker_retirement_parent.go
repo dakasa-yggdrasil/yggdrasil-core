@@ -61,10 +61,10 @@ func (st *nativeMemberStoreState) admittedPlanCurrentTx(ctx context.Context, tx 
 		return false, nil
 	}
 	var plan nativeMemberPlanRecord
-	if e != nil || nativeMemberDecode(raw, &plan) != nil || plan.Identity.AdmittedParent == nil || plan.Identity.ParentKind != model.CapacityNativeWorkerAdmittedRetirementOrigin || plan.Identity.AttemptID != a.ID || plan.Identity.SubjectUID != a.NodeUID || plan.Identity.BirthSHA256 != a.BirthSHA256 || plan.Identity.SourceCommit != a.SourceCommit || a.State != "draining" {
+	if e != nil || nativeMemberDecode(raw, &plan) != nil || !nativeMemberAdmittedPlanParentValid(plan) || plan.Identity.AttemptID != a.ID || plan.Identity.SubjectUID != a.NodeUID || plan.Identity.BirthSHA256 != a.BirthSHA256 || plan.Identity.SourceCommit != a.SourceCommit || a.State != "draining" {
 		return true, errNativeMember
 	}
-	_, _, e = nativeMemberAdmittedParentTx(ctx, tx, st.policy, p, *plan.Identity.AdmittedParent, now)
+	_, e = st.admittedParentCurrentTx(ctx, tx, p, a, plan, now)
 	return true, e
 }
 

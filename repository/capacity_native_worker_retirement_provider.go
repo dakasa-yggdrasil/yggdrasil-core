@@ -27,13 +27,27 @@ func nativeMemberAdmittedProviderBound(p model.CapacityPolicySpec, a model.Capac
 		return false
 	}
 	b, pool := p.NativeWorkerLifecycleBinding.Members, p.NativeWorkerPoolBinding
+	if !nativeMemberAdmittedPlanParentValid(plan) {
+		return false
+	}
+	if plan.Identity.ProfileParent != nil {
+		if r.ProfileClaim == nil {
+			return false
+		}
+		exact, ok := plan.Identity.ProfileParent.admittedChildParent(*r.ProfileClaim)
+		if !ok || pc.Parent != exact || c.NotAfter.After(r.ProfileClaim.LeaseExpiresAt) {
+			return false
+		}
+	} else if r.ProfileClaim != nil {
+		return false
+	}
 	actor := model.CapacityNativeWorkerMemberEndpoint{Adapter: a.Execution.Adapter, BindingName: a.Execution.BindingName, SourceCommit: a.Execution.SDKSourceCommit, ScopeSHA256: a.Execution.ScopeSHA256, Capability: a.Execution.DestroyCapability}
-	if c.Schema != model.CapacityNativeWorkerMemberContextSchema || c.Mode != "admitted" || c.Action != "provider_destroy" || c.Actor != actor || actor.Capability != "destroy_native_worker" || c.Observer != capacity.NativeWorkerMemberEndpoint(b.Reader, "observe_native_worker_pool_member") || c.PermitID != pc.PermitID || !nativeMemberRevisionUUID(c.PermitID) || c.PlanID != plan.Identity.PlanID.String() || c.AttemptID != a.ID.String() || c.PolicyID != a.PolicyID.String() || c.PolicyChecksum != a.PolicyChecksum || c.IntentGeneration != a.Generation || c.FencingToken != a.FencingToken || c.CoreSourceCommit != a.SourceCommit || c.Profile != a.Profile || c.BirthSHA256 != a.BirthSHA256 || c.Node.UID != a.NodeUID || c.Node.ProviderID != a.Physical.ProviderID || c.Registry != a.Registry || c.RealmUID != pool.RealmUID || c.PoolUID != a.PoolUID || c.Epoch != a.PoolEpoch || c.Owner != pool.Owner || !nativeMemberProviderPhysicalMatches(a, c.Physical) || !nativeMemberRevisionHash(c.AdmissionReceiptSHA256) || c.DrainEvidenceSHA256 != pc.DrainEvidenceSHA256 || !nativeMemberRevisionHash(c.PlacementFenceSHA256) || !nativeMemberRevisionText(c.RegistryResourceVersion) || !nativeMemberRevisionHash(c.RegistrySHA256) || !nativeMemberRevisionUTC(c.NotAfter) || plan.Identity.Kind != "retirement" || plan.Identity.Mode != "admitted" || plan.Identity.ParentKind != model.CapacityNativeWorkerAdmittedRetirementOrigin || plan.Identity.AttemptID != a.ID || plan.Identity.SubjectUID != a.NodeUID || plan.Identity.BirthSHA256 != a.BirthSHA256 {
+	if c.Schema != model.CapacityNativeWorkerMemberContextSchema || c.Mode != "admitted" || c.Action != "provider_destroy" || c.Actor != actor || actor.Capability != "destroy_native_worker" || c.Observer != capacity.NativeWorkerMemberEndpoint(b.Reader, "observe_native_worker_pool_member") || c.PermitID != pc.PermitID || !nativeMemberRevisionUUID(c.PermitID) || c.PlanID != plan.Identity.PlanID.String() || c.AttemptID != a.ID.String() || c.PolicyID != a.PolicyID.String() || c.PolicyChecksum != a.PolicyChecksum || c.IntentGeneration != a.Generation || c.FencingToken != a.FencingToken || c.CoreSourceCommit != a.SourceCommit || c.Profile != a.Profile || c.BirthSHA256 != a.BirthSHA256 || c.Node.UID != a.NodeUID || c.Node.ProviderID != a.Physical.ProviderID || c.Registry != a.Registry || c.RealmUID != pool.RealmUID || c.PoolUID != a.PoolUID || c.Epoch != a.PoolEpoch || c.Owner != pool.Owner || !nativeMemberProviderPhysicalMatches(a, c.Physical) || !nativeMemberRevisionHash(c.AdmissionReceiptSHA256) || c.DrainEvidenceSHA256 != pc.DrainEvidenceSHA256 || !nativeMemberRevisionHash(c.PlacementFenceSHA256) || !nativeMemberRevisionText(c.RegistryResourceVersion) || !nativeMemberRevisionHash(c.RegistrySHA256) || !nativeMemberRevisionUTC(c.NotAfter) || plan.Identity.Kind != "retirement" || plan.Identity.Mode != "admitted" || plan.Identity.AttemptID != a.ID || plan.Identity.SubjectUID != a.NodeUID || plan.Identity.BirthSHA256 != a.BirthSHA256 {
 		return false
 	}
 	parent, original := pc.Parent, *plan.Identity.AdmittedParent
 	parent.LeaseExpiresAt, original.LeaseExpiresAt = time.Time{}, time.Time{}
-	if parent != original || pc.Parent.LeaseExpiresAt.Before(pc.NotAfter) || r.RetirementEvidence.OriginalDecisionSHA256 != pc.Parent.DecisionSHA256 || !nativeMemberRevisionHash(r.RetirementEvidence.WorkloadSnapshotSHA256) || r.Facts.Observation.Pods == nil || len(r.Facts.Observation.Pods) != 0 {
+	if plan.Identity.ProfileParent == nil && parent != original || pc.Parent.LeaseExpiresAt.Before(pc.NotAfter) || r.RetirementEvidence.OriginalDecisionSHA256 != pc.Parent.DecisionSHA256 || !nativeMemberRevisionHash(r.RetirementEvidence.WorkloadSnapshotSHA256) || r.Facts.Observation.Pods == nil || len(r.Facts.Observation.Pods) != 0 {
 		return false
 	}
 	expected := nativeMemberAdmittedProviderContext(c, pc.Parent, *r.RetirementEvidence, r.Facts.Observation)
@@ -105,11 +119,20 @@ func (s *CapacityNativeWorkerMemberStore) issueAdmittedProvider(ctx context.Cont
 		if e != nil {
 			return e
 		}
-		_, parentEnd, e := nativeMemberAdmittedParentTx(ctx, tx, st.policy, p, *plan.Identity.AdmittedParent, now)
+		parentEnd, e := st.admittedParentCurrentTx(ctx, tx, p, actual, plan, now)
 		if e != nil {
 			return e
 		}
 		end = nativeMemberMin(end, evidenceEnd, parentEnd, nativeMemberCurrentFactsEnd(p, actual, q), now.Add(30*time.Second))
+		var profileClaim *model.CapacityNativeWorkerProfileTransitionClaim
+		if plan.Identity.ProfileParent != nil {
+			captured, _, err := st.profileRetirementParentCurrentTx(ctx, tx, actual, plan, now)
+			if err != nil {
+				return err
+			}
+			profileClaim = &captured
+			end = nativeMemberMin(end, captured.LeaseExpiresAt)
+		}
 		if deadline, ok := ctx.Deadline(); ok {
 			// Keep the original instant/cap in the canonical private wire form.
 			// Context deadlines may retain Local or a caller's fixed zone.
@@ -130,12 +153,20 @@ func (s *CapacityNativeWorkerMemberStore) issueAdmittedProvider(ctx context.Cont
 		c.NotAfter = end
 		parent := *plan.Identity.AdmittedParent
 		parent.LeaseExpiresAt = parentEnd
+		if profileClaim != nil {
+			var ok bool
+			parent, ok = plan.Identity.ProfileParent.admittedChildParent(*profileClaim)
+			if !ok {
+				return errNativeMember
+			}
+		}
 		pc := nativeMemberAdmittedProviderContext(c, parent, *evidence, q.facts.Observation)
 		facts := q.facts
-		out = nativeMemberRecord{Context: c, State: "issued", Revision: 1, Facts: &facts, ProviderContext: &pc, RetirementEvidence: evidence}
+		out = nativeMemberRecord{Context: c, State: "issued", Revision: 1, Facts: &facts, ProviderContext: &pc, RetirementEvidence: evidence, ProfileClaim: profileClaim}
 		if !nativeMemberAdmittedProviderBound(p, actual, plan, out) {
 			return errNativeMember
 		}
+		st.receivingJoined.Store(false)
 		if e = nativeMemberWriteTx(ctx, tx, st.policy, out, true, now); e != nil {
 			return e
 		}
@@ -263,6 +294,7 @@ func (s *CapacityNativeWorkerMemberStore) RedeemAdmittedRetirement(ctx context.C
 		}
 		current.State, current.SettlementTokenSHA256, current.RedeemedAt = "redeemed", tokenSHA, &now
 		current.Revision++
+		st.receivingJoined.Store(false)
 		if e = nativeMemberWriteTx(ctx, tx, st.policy, *current, false, now); e != nil {
 			return e
 		}
