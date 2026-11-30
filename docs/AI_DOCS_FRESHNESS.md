@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: 8913c9b1955eb64d9550a6a3321222b6d083a940
-verified_diff_sha256: cebbdbc4f44a098eee29d69f8ad43a95f9f9d77895eef2e26ce9de5ec08ce683
+verified_at_commit: cdd28bef017985fb7633bcdbc1b6909dcf64f066
+verified_diff_sha256: a2bfce4e2a5156785346dbe444ebd012a2f6a0498a1b6f0e41dd3607e809d173
 reconciler_schema: 1
 
 This candidate composes admitted-worker retirement and workerless eviction with
@@ -55,6 +55,14 @@ that original deadline. The complete census still covers 1,155 product source
 files, and all 30 service evidence pins match. Earlier CI outputs are retained
 with their original cut. Tests and analysis for these changes run in GitHub
 Actions.
+
+The next PostgreSQL 16 and 17 runs reached creation redemption and admitted
+retirement. The empty-pool fixtures now use the existing synthetic current
+allocator-fence producer through the normal redemption path. The admitted
+retirement guard joins the original planner preparation and the current
+controller claim in their respective domains. The overlap case records a
+first controller claim whose counters are below the original planner
+generation and fence. Schema 126 retains its original Down section.
 
 ## Prior CI and source reviews
 
