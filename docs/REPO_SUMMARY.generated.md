@@ -1,21 +1,21 @@
 # Repo Summary (generated)
 
-_Generated from HEAD at: 2026-11-29T21:47:15-03:00_
+_Generated from HEAD at: 2026-11-30T00:52:53-03:00_
 
 ## Languages
 
-- `.go`: 2033 files
-- `.json`: 265 files
-- `.py`: 219 files
-- `.sql`: 127 files
+- `.go`: 2113 files
+- `.json`: 266 files
+- `.py`: 220 files
+- `.sql`: 128 files
 - `.yaml`: 14 files
-- `.yml`: 41 files
+- `.yml`: 42 files
 
 ## Contracts & Artifacts
 
 - API Spec: **false**  ((not configured))
 - Event Schemas: **0**  (events/contracts,docs/events/contracts)
-- DB Migrations: **123**  (db/migrations)
+- DB Migrations: **124**  (db/migrations)
 
 ## Docs
 
@@ -24,15 +24,15 @@ _Generated from HEAD at: 2026-11-29T21:47:15-03:00_
 
 ## Top Directories by File Count
 
-- repository: 643 files (8961.1 KB)
-- controllers/httpapi: 290 files (2974.6 KB)
-- controllers/message: 238 files (2008.4 KB)
-- internal/capacity: 219 files (2237.5 KB)
-- model: 128 files (703.8 KB)
-- db/migrations: 123 files (1748.8 KB)
+- repository: 695 files (9420.4 KB)
+- controllers/httpapi: 292 files (2985.7 KB)
+- controllers/message: 241 files (2027.1 KB)
+- internal/capacity: 225 files (2268.2 KB)
+- model: 133 files (732.8 KB)
+- db/migrations: 124 files (1841.5 KB)
+- addons: 74 files (509.3 KB)
 - manifest: 70 files (407.6 KB)
 - ops/network-guardian/tests: 67 files (1413.4 KB)
-- addons: 64 files (420.5 KB)
 - internal/capacitynativeqemu: 47 files (308.6 KB)
 - ops/network-guardian/rollout: 40 files (2647.0 KB)
 - cmd/native-guest-lifecycle-fixture: 29 files (268.5 KB)
@@ -54,8 +54,8 @@ _Generated from HEAD at: 2026-11-29T21:47:15-03:00_
 
 ## Ops & Messaging
 
-- K8s/Config files scanned: **96**
-- Manifests (k8s-ish): **29**
+- K8s/Config files scanned: **97**
+- Manifests (k8s-ish): **30**
 
 ## Dependencies
 
@@ -64,7 +64,7 @@ _Generated from HEAD at: 2026-11-29T21:47:15-03:00_
 - github.com/aws/aws-sdk-go-v2 v1.41.7 // indirect
 - github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.8 // indirect
 - github.com/aws/aws-sdk-go-v2/config v1.32.14
-- github.com/aws/aws-sdk-go-v2/credentials v1.19.14 // indirect
+- github.com/aws/aws-sdk-go-v2/credentials v1.19.14
 - github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.18.21 // indirect
 - github.com/aws/aws-sdk-go-v2/internal/configsources v1.4.23 // indirect
 - github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.7.23 // indirect
@@ -80,7 +80,7 @@ _Generated from HEAD at: 2026-11-29T21:47:15-03:00_
 - github.com/aws/aws-sdk-go-v2/service/sns v1.39.15
 - github.com/aws/aws-sdk-go-v2/service/sso v1.30.15 // indirect
 - github.com/aws/aws-sdk-go-v2/service/ssooidc v1.35.19 // indirect
-- github.com/aws/aws-sdk-go-v2/service/sts v1.41.10 // indirect
+- github.com/aws/aws-sdk-go-v2/service/sts v1.41.10
 - github.com/aws/smithy-go v1.25.1 // indirect
 - github.com/beevik/etree v1.6.0 // indirect
 - github.com/bmatcuk/doublestar/v4 v4.10.0 // indirect

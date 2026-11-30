@@ -1,8 +1,36 @@
 # Documentation freshness
 
-verified_at_commit: 73857afc28ed6bc6828998f3773211dbd8066da8
-verified_diff_sha256: 4f5bc09121785e04d42f8bf0d3bc2c9086afd115ebd8091fc35bf1880686abe8
+verified_at_commit: c3618398600242c44adb9e480ecea9070261e0be
+verified_diff_sha256: 3407f9214a1047edbaee979bc4e85045b3c72028a9f6584d279a8e425329f13b
 reconciler_schema: 1
+
+This candidate composes admitted-worker retirement and workerless eviction with
+the optional provider profile transition. That transition retains original
+authority and the current owner separately, keeps admitted incumbents eligible
+until per-worker retirement, and requires useful replacement capacity and a
+fresh final inventory before promotion. ADRs 0154 through 0159 describe the
+separate scopes of retirement, eviction, profile transition, artifact credential
+renewal, explicit credential initialization and enrollment input custody.
+
+The schema 126 CI checks retain the earlier migration guards on PostgreSQL 16
+and 17. Dedicated controls exercise profile custody, the current claim, empty
+and overlap transitions, and incumbent placement. The original CI8 failure is
+preserved. Its causal fixture now starts the original provider deadline at the
+provider boundary after the real prephase effects.
+
+The service-contract census was regenerated from the composed source, covering
+1,155 production source files. The contract binds the fixed private profile
+callbacks, the protected outbound SDK paths and the separate local credential
+initialization command. Documentation, ADR links and evidence hashes were
+reviewed against the composed code.
+
+The installed CLI generated the source plan, machine context and repository
+summary. Its SHA256 is
+`d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7`.
+Tests and analysis are required in GitHub Actions. The source review does not
+qualify a production rollout, provider capacity or workload throughput.
+
+## Prior CI and source reviews
 
 CI7 completed all 56 checks with 54 successes, one aggregate PostgreSQL
 package failure and one expected publisher skip. All published originals are
