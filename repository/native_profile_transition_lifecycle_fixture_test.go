@@ -58,7 +58,9 @@ func nativeProfileOverlapPGFixture(t *testing.T) (*nativeProfilePG, nativeAdmitt
 				RegistryRef: b.RegistryRef, OwnerResourceUID: b.RegistryRef.UID, OwnerResourceVersion: "1", CollectionResourceVersion: "2",
 				EvidenceSHA256: strings.Repeat("c", 64), ObservedAt: time.Now().UTC(), Complete: true, Nodes: []model.CapacityNativeWorkerNode{}}
 			temp := nativeProfilePG{p: policy}
-			temp.refreshMarket()
+			if err := temp.refreshMarket(t.Context()); err != nil {
+				t.Fatal("initial incumbent fixture market", err)
+			}
 			// The incumbent was legitimately cheaper at its original grow.
 			temp.market.Profiles[0].Costs[0].PriceMicros = 1
 			temp.market.Profiles[0].Costs[0].LowerBoundMicros = 60
@@ -77,8 +79,10 @@ func nativeProfileOverlapPGFixture(t *testing.T) (*nativeProfilePG, nativeAdmitt
 	// established fixture. No ordinary drain is proposed or borrowed here.
 	b := &nativeProfilePG{t: t, db: f.base.f.db, p: f.base.f.p, policy: f.base.f.policy, owner: f.base.f.store, value: .5, pool: *f.base.f.pool}
 	b.run = &nativeProfilePGRuntime{nativeAttemptRuntime: &nativeAttemptRuntime{db: b.db, pool: &b.pool}, p: b.p}
-	b.owner.MarketObserver = func(context.Context, model.Manifest) (*model.CapacityMarketAssessment, *model.CapacityNativeWorkerPoolObservation, error) {
-		b.refreshMarket()
+	b.owner.MarketObserver = func(ctx context.Context, _ model.Manifest) (*model.CapacityMarketAssessment, *model.CapacityNativeWorkerPoolObservation, error) {
+		if err := b.refreshMarket(ctx); err != nil {
+			return nil, nil, err
+		}
 		o := b.ordinary()
 		return &b.market, &o, nil
 	}
@@ -105,7 +109,9 @@ func nativeProfileOverlapPGFixture(t *testing.T) (*nativeProfilePG, nativeAdmitt
 			return model.CapacityNativeWorkerPoolObservation{}, err
 		}
 		return b.ordinary(), nil
-	}, Assess: func(context.Context, model.Manifest) (model.CapacityAssessment, error) { return b.assessment(), nil },
+	}, Assess: func(ctx context.Context, _ model.Manifest) (model.CapacityAssessment, error) {
+		return b.assessment(ctx)
+	},
 		Mutate: func(context.Context, model.CapacityNativeWorkerMemberEndpoint, model.CapacityNativeWorkerProfileTransitionSelectors) error {
 			return errNativeMember
 		}}
@@ -130,8 +136,10 @@ func nativeProfileOverlapPGFixture(t *testing.T) (*nativeProfilePG, nativeAdmitt
 	f.runtime.f.pool = &b.pool
 	// Old target facts share current Source pins; mixed pool capacity comes
 	// solely from the separate complete profile observation above.
-	b.owner.MarketObserver = func(context.Context, model.Manifest) (*model.CapacityMarketAssessment, *model.CapacityNativeWorkerPoolObservation, error) {
-		b.refreshMarket()
+	b.owner.MarketObserver = func(ctx context.Context, _ model.Manifest) (*model.CapacityMarketAssessment, *model.CapacityNativeWorkerPoolObservation, error) {
+		if err := b.refreshMarket(ctx); err != nil {
+			return nil, nil, err
+		}
 		o := b.ordinary()
 		return &b.market, &o, nil
 	}

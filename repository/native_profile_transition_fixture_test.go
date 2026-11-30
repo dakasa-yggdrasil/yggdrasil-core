@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dakasa-yggdrasil/yggdrasil-core/internal/capacity"
+	manifestengine "github.com/dakasa-yggdrasil/yggdrasil-core/manifest"
 	"github.com/dakasa-yggdrasil/yggdrasil-core/model"
 	"github.com/google/uuid"
 )
@@ -96,11 +97,35 @@ func nativeProfileCatalogPolicy(t *testing.T, db *sql.DB, p model.CapacityPolicy
 	// Replace every synthetic five-tuple with real retained catalog rows. The
 	// profile roles additionally exercise the actual HTTP capability contract.
 	bind := func(name string) model.CapacityMarketAdapterBinding {
-		typ := insert("integration_type", name+"-type", model.IntegrationTypeManifestSpec{Provider: "kubernetes", Domain: "infrastructure",
-			Adapter:      model.IntegrationAdapterSpec{Transport: "http_json", Version: "1.29.0", Endpoints: model.IntegrationAdapterRoute{Describe: "/rpc/describe", Execute: "/rpc/execute", Health: "/healthz"}},
-			Capabilities: []string{"execute"}, ResourceTypes: []model.IntegrationResourceType{{Name: "native_worker_pool", DefaultActions: []string{"observe_native_worker_pool", "ensure_native_worker_pool"}}},
-			ActionCatalog: []model.IntegrationActionDefinition{{Name: "observe_native_worker_pool", Category: "capability", Idempotent: true, ResourceTypes: []string{"native_worker_pool"}}, {Name: "ensure_native_worker_pool", Category: "capability", ResourceTypes: []string{"native_worker_pool"}}},
-			Execution:     model.IntegrationExecutionSpec{IdempotentActions: []string{"observe_native_worker_pool"}}})
+		contract := model.IntegrationTypeManifestSpec{
+			Provider: "kubernetes",
+			Domain:   "infrastructure",
+			Adapter: model.IntegrationAdapterSpec{
+				Transport:      "http_json",
+				Version:        "1.29.0",
+				TimeoutSeconds: 25,
+				Endpoints:      model.IntegrationAdapterRoute{Describe: "/rpc/describe", Execute: "/rpc/execute", Health: "/healthz"},
+			},
+			Capabilities:     []string{"describe", "execute"},
+			CredentialSchema: model.IntegrationSchemaSpec{Mode: "none"},
+			InstanceSchema:   model.IntegrationSchemaSpec{Mode: "none"},
+			ResourceTypes: []model.IntegrationResourceType{{
+				Name: "native_worker_pool", CanonicalPrefix: "thirdparty.kubernetes.native_worker_pool",
+				IdentityTemplate: "native_worker_pool.{namespace}.{name}",
+				DefaultActions:   []string{"observe_native_worker_pool", "ensure_native_worker_pool"},
+			}},
+			ActionCatalog: []model.IntegrationActionDefinition{
+				{Name: "observe_native_worker_pool", Category: "capability", Idempotent: true, ResourceTypes: []string{"native_worker_pool"}},
+				{Name: "ensure_native_worker_pool", Category: "capability", ResourceTypes: []string{"native_worker_pool"}},
+			},
+			Discovery:     model.IntegrationDiscoverySpec{Mode: "push", Cursor: "none"},
+			Normalization: model.IntegrationNormalizationSpec{ExternalIDPath: "metadata.uid", FallbackResourcePrefix: "thirdparty.kubernetes.custom"},
+			Execution:     model.IntegrationExecutionSpec{IdempotentActions: []string{"observe_native_worker_pool"}},
+		}
+		if err := manifestengine.ValidateIntegrationTypeSpec(contract); err != nil {
+			t.Fatalf("invalid fixture integration type %s: %v", name, err)
+		}
+		typ := insert("integration_type", name+"-type", contract)
 		inst := insert("integration_instance", name, model.IntegrationInstanceManifestSpec{TypeRef: model.ManifestSelector{ManifestID: typ.ID.String()}, Status: "active"})
 		return model.CapacityMarketAdapterBinding{ManifestID: inst.ID.String(), Version: inst.Version, Checksum: inst.Checksum, IntegrationTypeID: typ.ID.String(), TypeChecksum: typ.Checksum}
 	}
@@ -143,9 +168,13 @@ func nativeProfilePGFixture(t *testing.T) *nativeProfilePG {
 		PoolUID: b.PoolUID, Owner: b.Owner, CurrentProfile: f.p.Profiles[0].Name, OwnerEpoch: b.ExpectedPoolEpoch, RegistryRef: b.RegistryRef,
 		OwnerResourceUID: b.RegistryRef.UID, OwnerResourceVersion: "1", CollectionResourceVersion: "2", EvidenceSHA256: strings.Repeat("c", 64),
 		Complete: true, Nodes: []model.CapacityNativeWorkerNode{}}
-	f.refreshMarket()
-	f.owner.MarketObserver = func(context.Context, model.Manifest) (*model.CapacityMarketAssessment, *model.CapacityNativeWorkerPoolObservation, error) {
-		f.refreshMarket()
+	if err := f.refreshMarket(t.Context()); err != nil {
+		t.Fatal("empty fixture market", err)
+	}
+	f.owner.MarketObserver = func(ctx context.Context, _ model.Manifest) (*model.CapacityMarketAssessment, *model.CapacityNativeWorkerPoolObservation, error) {
+		if err := f.refreshMarket(ctx); err != nil {
+			return nil, nil, err
+		}
 		o := f.ordinary()
 		return &f.market, &o, nil
 	}
@@ -155,7 +184,9 @@ func nativeProfilePGFixture(t *testing.T) *nativeProfilePG {
 		return f.profile(), nil
 	},
 		ObserveOrdinary: func(context.Context) (model.CapacityNativeWorkerPoolObservation, error) { return f.ordinary(), nil },
-		Assess:          func(context.Context, model.Manifest) (model.CapacityAssessment, error) { return f.assessment(), nil },
+		Assess: func(ctx context.Context, _ model.Manifest) (model.CapacityAssessment, error) {
+			return f.assessment(ctx)
+		},
 		Mutate: func(context.Context, model.CapacityNativeWorkerMemberEndpoint, model.CapacityNativeWorkerProfileTransitionSelectors) error {
 			f.sends++
 			return nil
@@ -186,8 +217,10 @@ func (f *nativeProfilePG) profile() model.CapacityNativeWorkerPoolObservation {
 		RegistryAnnotationSHA256: f.registrySHA, UnregisteredNodes: []model.CapacityNativeWorkerUnregisteredProfileNode{}}
 	return o
 }
-func (f *nativeProfilePG) assessment() model.CapacityAssessment {
-	f.refreshMarket()
+func (f *nativeProfilePG) assessment(ctx context.Context) (model.CapacityAssessment, error) {
+	if err := f.refreshMarket(ctx); err != nil {
+		return model.CapacityAssessment{}, err
+	}
 	now := time.Now().UTC()
 	o := f.ordinary()
 	snapshot, err := capacity.NativeWorkerPoolSnapshot(f.p, &o, now)
@@ -198,9 +231,56 @@ func (f *nativeProfilePG) assessment() model.CapacityAssessment {
 	return model.CapacityAssessment{Snapshot: snapshot, NativeWorkerPool: &o, Market: &f.market,
 		Evidence: []model.CapacityEvidence{{Name: "pressure", SourceIdentity: "prom/api", Unit: "ratio", RequireData: true, Matched: true,
 			DataState: "present", Value: &v, RangeMin: &v, RangeMax: &v, SourceSampledAt: now, WindowStart: now.Add(-time.Minute),
-			WindowEnd: now, Samples: 10, CoverageComplete: true, MaxGapSeconds: 15}}}
+			WindowEnd: now, Samples: 10, CoverageComplete: true, MaxGapSeconds: 15}}}, nil
 }
-func (f *nativeProfilePG) refreshMarket() {
+
+type nativeProfileFixtureQuotaScope struct {
+	provider, region, scope, dimension string
+}
+
+// These synthetic quotes represent a shared provider account. Count the
+// actual retained physical fixture Attempts, including before a newly created
+// worker has a usable Node. The two quotes must agree on their shared Usage.
+func (f *nativeProfilePG) physicalQuotaUsage(ctx context.Context) (map[nativeProfileFixtureQuotaScope]int64, error) {
+	usage := map[nativeProfileFixtureQuotaScope]int64{}
+	if f.policy.ID == uuid.Nil {
+		// The overlap fixture creates its first quote before publishing the
+		// policy or creating any Attempt.
+		return usage, nil
+	}
+	rows, err := f.db.QueryContext(ctx, `SELECT attempt->>'profile'
+ FROM public.capacity_native_worker_attempts
+ WHERE policy_id=$1 AND namespace=$2 AND state IN ('acknowledged','registered','admitted','draining')`, f.policy.ID, f.policy.Metadata.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	profiles := map[string]model.CapacityMarketProfileBinding{}
+	for _, profile := range f.p.MarketBinding.Profiles {
+		profiles[profile.Profile] = profile
+	}
+	for rows.Next() {
+		var name string
+		if err = rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		profile, found := profiles[name]
+		if !found {
+			return nil, fmt.Errorf("unbound fixture quota Attempt profile %q", name)
+		}
+		for _, dimension := range profile.QuotaDimensions {
+			key := nativeProfileFixtureQuotaScope{profile.Provider, profile.Region, dimension.Scope, dimension.Dimension}
+			usage[key] += dimension.PerUnit
+		}
+	}
+	return usage, rows.Err()
+}
+
+func (f *nativeProfilePG) refreshMarket(ctx context.Context) error {
+	usage, err := f.physicalQuotaUsage(ctx)
+	if err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	f.market = model.CapacityMarketAssessment{Schema: capacity.CapacityMarketMode, Currency: f.p.Currency, HorizonSeconds: f.p.MarketBinding.HorizonSeconds,
 		ObservedAt: now, ValidUntil: now.Add(60 * time.Second), Profiles: []model.CapacityMarketProfileQuote{}}
@@ -217,38 +297,58 @@ func (f *nativeProfilePG) refreshMarket() {
 			QuantumQuantity: 1, MinimumQuantity: 60, PriceMicros: int64(2 - i), PriceQuantity: 1, LowerBoundMicros: int64(120 - 60*i),
 			Basis: "provider_rate", SourceIdentity: q.SourceIdentity, EvidenceSHA256: q.EvidenceSHA256, ValidUntil: q.ValidUntil}
 		for _, d := range b.QuotaDimensions {
+			key := nativeProfileFixtureQuotaScope{b.Provider, b.Region, d.Scope, d.Dimension}
 			q.Quotas = append(q.Quotas, model.CapacityMarketQuota{Dimension: d.Dimension, Scope: d.Scope, State: "known", SourceIdentity: b.QuotaSourceIdentity,
-				EvidenceSHA256: strings.Repeat("f", 64), Limit: 100, PerUnit: d.PerUnit, ObservedAt: now, ValidUntil: q.ValidUntil})
+				EvidenceSHA256: strings.Repeat("f", 64), Limit: 100, Used: usage[key], PerUnit: d.PerUnit, ObservedAt: now, ValidUntil: q.ValidUntil})
 		}
 		q.Stock = model.CapacityMarketEligibility{State: "offered_unreserved", MaxUnits: 10, BindingSHA256: b.PhysicalSpecSHA256, EvidenceSHA256: strings.Repeat("a", 64), ObservedAt: now, ValidUntil: q.ValidUntil}
 		q.Registration = model.CapacityMarketEligibility{State: "eligible", MaxUnits: 10, BindingSHA256: b.RegistrationBindingSHA, EvidenceSHA256: strings.Repeat("b", 64), ObservedAt: now, ValidUntil: q.ValidUntil}
 		q.Network = model.CapacityMarketEligibility{State: "eligible", MaxUnits: 10, BindingSHA256: b.NetworkBindingSHA, EvidenceSHA256: strings.Repeat("c", 64), ObservedAt: now, ValidUntil: q.ValidUntil}
 		f.market.Profiles = append(f.market.Profiles, q)
 	}
+	return nil
 }
 
 func (f *nativeProfilePG) begin(t *testing.T, ctx context.Context) uuid.UUID {
 	t.Helper()
-	a := f.assessment()
-	proposed, err := f.owner.Assess(ctx, f.policy, a)
+	assess := func() (model.CapacityIntent, error) {
+		a, err := f.assessment(ctx)
+		if err != nil {
+			return model.CapacityIntent{}, err
+		}
+		return f.owner.Assess(ctx, f.policy, a)
+	}
+	proposed, err := assess()
+	firstReason, lastReason := proposed.Decision.Reason, proposed.Decision.Reason
 	for err == nil && proposed.Decision.Action != "prepare" && ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
-			t.Fatal(ctx.Err())
+			t.Fatalf("real planner prepare prerequisite: first reason=%q, last reason=%q: %v", firstReason, lastReason, ctx.Err())
 		case <-time.After(50 * time.Millisecond):
 		}
-		proposed, err = f.owner.Assess(ctx, f.policy, f.assessment())
+		proposed, err = assess()
+		if err == nil && proposed.Decision.Action != "prepare" {
+			lastReason = proposed.Decision.Reason
+		}
 	}
 	if err != nil || proposed.Decision.Action != "prepare" {
-		t.Fatal("real planner prepare prerequisite", proposed.Decision, err)
+		t.Fatalf("real planner prepare prerequisite: first reason=%q, last reason=%q, proposed=%+v: %v", firstReason, lastReason, proposed.Decision, err)
 	}
-	claimed, err := f.owner.Claim(ctx, f.policy, proposed.Generation, f.assessment())
+	a, err := f.assessment(ctx)
+	if err != nil {
+		t.Fatal("fresh fixture assessment before Claim", err)
+	}
+	claimed, err := f.owner.Claim(ctx, f.policy, proposed.Generation, a)
 	if err != nil || claimed.Phase != "preparing" {
 		t.Fatal("real claimed prepare prerequisite", err)
 	}
 	job := nativeAdmittedPGDispatch(t, marketRepositoryFixture{db: f.db, policy: f.policy, p: f.p, store: f.owner})
 	f.owner.OriginalRunID = job.RunID
-	id, err := f.store.begin(ctx, f.owner, f.assessment())
+	a, err = f.assessment(ctx)
+	if err != nil {
+		t.Fatal("fresh fixture assessment before parent creation", err)
+	}
+	id, err := f.store.begin(ctx, f.owner, a)
 	if err != nil {
 		t.Fatal("profile actual parent creation", err)
 	}
