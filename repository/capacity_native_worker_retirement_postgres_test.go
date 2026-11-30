@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -728,13 +729,68 @@ func TestNativeMemberAdmittedRetirementPostgresAbsentRegistrationRequiresOwnObse
 	}
 }
 
+// The missing-original adversary starts only after real cordon/eviction custody
+// has completed. Preparing the Node is a separate, existing positive 20-second
+// scope; the provider invocation below still has its original four-second cap.
+// A caller timeout before the provider boundary is never evidence of missing
+// provider custody, and this fixture cannot proceed on only synthetic flags.
+func (f nativeAdmittedPG) reachMissingOriginalProviderBoundary(t *testing.T) uuid.UUID {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	var reached atomic.Bool
+	boundary := errors.New("CI fixture reached the observed pre-provider boundary")
+	counts := func(ctx context.Context) (int, int, int, int, string, error) {
+		var plans, cordons, evictions, providers int
+		var planID string
+		err := f.base.f.db.QueryRowContext(ctx, `SELECT count(DISTINCT p.id),
+ count(*) FILTER(WHERE c.action='cordon' AND c.state='observed'),
+ count(*) FILTER(WHERE c.action='evict_pod' AND c.state='observed'),
+ count(*) FILTER(WHERE c.action='provider_destroy'),COALESCE(min(p.id::text),'')
+ FROM public.capacity_native_worker_member_plans p
+ JOIN public.capacity_native_worker_member_permits c ON c.plan_id=p.id AND c.attempt_id=p.attempt_id AND c.policy_id=p.policy_id AND c.namespace=p.namespace
+ WHERE p.attempt_id=$1 AND p.policy_id=$2 AND p.namespace=$3 AND p.kind='retirement' AND p.mode='admitted'
+ AND p.identity#>>'{admitted_parent,dispatch_run_id}'=$4`, f.base.a.ID, f.base.f.policy.ID, f.base.f.policy.Metadata.Namespace, f.owner.OriginalRunID.String()).Scan(&plans, &cordons, &evictions, &providers, &planID)
+		return plans, cordons, evictions, providers, planID, err
+	}
+	refresh := func(ctx context.Context) (model.CapacityAssessment, error) {
+		plans, cordons, evictions, providers, _, err := counts(ctx)
+		if err != nil {
+			return model.CapacityAssessment{}, err
+		}
+		if plans == 1 && cordons == 1 && evictions == 1 && providers == 0 {
+			reached.Store(true)
+			return model.CapacityAssessment{}, boundary
+		}
+		return f.runtime.assessment(ctx)
+	}
+	_, err := f.base.store.RetireAdmitted(ctx, f.owner, refresh)
+	if err == nil || !reached.Load() || ctx.Err() != nil {
+		t.Fatal("missing-original preparation did not reach its real provider boundary", err, ctx.Err(), f.diagnostic(t))
+	}
+	plans, cordons, evictions, providers, rawPlanID, err := counts(ctx)
+	planID, parseErr := nativeMemberUUID(rawPlanID)
+	if err != nil || parseErr != nil || plans != 1 || cordons != 1 || evictions != 1 || providers != 0 || f.runtime.memberCalls.Load() != 2 || f.runtime.providerCalls.Load() != 0 {
+		t.Fatal("missing-original boundary lacks exact observed child custody", err, parseErr, plans, cordons, evictions, providers, f.diagnostic(t))
+	}
+	f.runtime.mu.Lock()
+	nodeGone, registryGone := f.runtime.nodeGone, f.runtime.registryGone
+	f.runtime.mu.Unlock()
+	if nodeGone || registryGone || f.runtime.network.calls.Load() != 1 {
+		t.Fatal("pre-provider preparation advanced cleanup")
+	}
+	return planID
+}
+
 func TestNativeMemberAdmittedRetirementPostgresMissingOriginalReboundAndPDBHold(t *testing.T) {
 	for _, fault := range []string{"missing-original", "rebound", "pdb", "node-label-birth", "node-label-profile", "node-label-physical", "node-label-policy"} {
 		t.Run(fault, func(t *testing.T) {
 			f := nativeAdmittedPGFixture(t)
+			var missingOriginalPlan uuid.UUID
 			switch fault {
 			case "missing-original":
 				f.runtime.noOriginal.Store(true)
+				missingOriginalPlan = f.reachMissingOriginalProviderBoundary(t)
 			case "rebound":
 				f.runtime.pressure.Store(true)
 			case "pdb":
@@ -768,6 +824,15 @@ func TestNativeMemberAdmittedRetirementPostgresMissingOriginalReboundAndPDBHold(
 				t.Fatal("admitted flow borrowed Abort resource", e)
 			}
 			if fault == "missing-original" {
+				var providers, originals int
+				var memberEnd, providerEnd string
+				if e := f.base.f.db.QueryRowContext(t.Context(), `SELECT count(*),count(*) FILTER(WHERE record ? 'original'),COALESCE(min(context->>'not_after'),''),COALESCE(min(record#>>'{provider_context,not_after}'),'') FROM public.capacity_native_worker_member_permits WHERE plan_id=$1 AND attempt_id=$2 AND action='provider_destroy'`, missingOriginalPlan, f.base.a.ID).Scan(&providers, &originals, &memberEnd, &providerEnd); e != nil || providers != 1 || originals != 0 {
+					t.Fatal("missing-original invocation did not retain exactly one provider child without an original in its original plan", e, providers, originals)
+				}
+				end, e := time.Parse(time.RFC3339Nano, providerEnd)
+				if e != nil || memberEnd != providerEnd || providerEnd != end.UTC().Format(time.RFC3339Nano) || !end.After(originalDeadline.Add(-4*time.Second)) || end.After(originalDeadline) {
+					t.Fatal("missing-original provider child exceeded or changed its four-second caller cap", e)
+				}
 				f.base.store.Seal()
 				if e := f.base.store.ReceivingOriginalsJoined(t.Context()); e == nil {
 					t.Fatal("missing provider original released key/receiving ownership")
