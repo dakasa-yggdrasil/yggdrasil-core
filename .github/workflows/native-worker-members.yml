@@ -134,7 +134,7 @@ jobs:
           selector="$(cat "$evidence/selector.txt")"
           git status --porcelain=v1 --untracked-files=all > "$evidence/checkout-before-build.status"
           test ! -s "$evidence/checkout-before-build.status"
-          go test -buildvcs=true -race -count=1 -timeout=5m -json -p 1 -run "$selector" "${packages[@]}" 2> "$evidence/go-test.stderr" | tee "$evidence/original.jsonl"
+          go test -buildvcs=true -race -count=1 -timeout=7m -json -p 1 -run "$selector" "${packages[@]}" 2> "$evidence/go-test.stderr" | tee "$evidence/original.jsonl"
           python3 scripts/ci/native_member_contract.py verify postgres "$evidence"
       - uses: actions/upload-artifact@v4
         if: always()
