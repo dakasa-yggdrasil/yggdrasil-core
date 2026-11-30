@@ -97,6 +97,8 @@ func TestNativeProfileTransitionPostgresInstallationCountsEveryParentChildCaptur
 	}
 	id, c, record := f.permit(t, issueNow.UTC().Add(20*time.Second))
 	c["from_profile"], c["to_profile"] = f.identity["from_profile"], f.identity["to_profile"]
+	// The CAS realm is the registry namespace, not the policy namespace.
+	c["realm_namespace"] = a.Registry.Namespace
 	if err := f.insertPermit(t, id, c, record); err != nil {
 		t.Fatal(err)
 	}
