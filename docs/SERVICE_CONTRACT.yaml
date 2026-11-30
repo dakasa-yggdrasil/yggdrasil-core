@@ -13,7 +13,7 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "parameterized_destination_families",
-      "sha256": "4b17d48d61c09d8ffd8b7e9aefda4b5091eb9ccde439db64c51ff36e71f2e107"
+      "sha256": "d2bdc0a65bf1085c4d3a2361105c5a5b4d50618cb37a6a7a71922a95b28efd7d"
     }
   ],
   "consumes": [
@@ -25,12 +25,12 @@
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "http_inbound_protocols_and_auth",
-      "sha256": "4b17d48d61c09d8ffd8b7e9aefda4b5091eb9ccde439db64c51ff36e71f2e107"
+      "sha256": "d2bdc0a65bf1085c4d3a2361105c5a5b4d50618cb37a6a7a71922a95b28efd7d"
     },
     {
       "evidence": "go.mod",
       "id": "dependency_versions",
-      "sha256": "54fd842f05970b55a8b07605246a3f70e4dfe27676a135233c8adcbbcfdb4f32"
+      "sha256": "9966d91dd0a97fb9908ad44e4fa051a7ace736651b205e30f60d6c56c7fd9ad4"
     },
     {
       "evidence": "docs/service-contract/source/production-command-operations.json",
@@ -113,29 +113,34 @@
     {
       "evidence": "docs/service-contract/source/http-intercept-dispatch.json",
       "id": "pre_mux_capacity_dispatch",
-      "sha256": "da41b8066a6d423881870f23daac70b26d71af10a3582201804595a3694199f5"
+      "sha256": "761afaa1d9b9987e2e24e6dc4ee6413da7e6ea4c1269f7be0dad2341bb08603e"
     },
     {
       "evidence": "docs/service-contract/source/authentication-dispatch.json",
       "id": "auth_dispatch_source_functions",
-      "sha256": "62a1a81547984cd24be7cc3c30e118929959c544b8b40423a54a594c9eef9c40"
+      "sha256": "462374c378b6cfd25897efdea0252c5c6e8d3395d635d4997597cfc9c3384596"
     },
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_probe_resource_private_mtls_callbacks",
-      "sha256": "4b17d48d61c09d8ffd8b7e9aefda4b5091eb9ccde439db64c51ff36e71f2e107"
+      "sha256": "d2bdc0a65bf1085c4d3a2361105c5a5b4d50618cb37a6a7a71922a95b28efd7d"
     },
     {
       "evidence": "docs/service-contract/SEMANTICS.md",
       "id": "native_member_private_mtls_and_stock_bind_callbacks",
-      "sha256": "4b17d48d61c09d8ffd8b7e9aefda4b5091eb9ccde439db64c51ff36e71f2e107"
+      "sha256": "d2bdc0a65bf1085c4d3a2361105c5a5b4d50618cb37a6a7a71922a95b28efd7d"
+    },
+    {
+      "evidence": "docs/service-contract/SEMANTICS.md",
+      "id": "native_worker_profile_transition_private_main_tls_callbacks",
+      "sha256": "d2bdc0a65bf1085c4d3a2361105c5a5b4d50618cb37a6a7a71922a95b28efd7d"
     }
   ],
   "produces": [
     {
       "evidence": "docs/service-contract/source/event-emissions.json",
       "id": "transactional_event_emission_sites",
-      "sha256": "d306db38b7211d1630a597fd153425d72e71ebbdb3b23ab8b7ce11b1a1918e9f"
+      "sha256": "8598c2591890fc8e9cb429aab2483ea099aa41040c862ae5dd189fe9b08bfc28"
     },
     {
       "evidence": "docs/service-contract/source/event-schemas.json",
@@ -159,7 +164,7 @@
   "source_inventory": {
     "evidence": "docs/service-contract/source/sources.json",
     "id": "complete_runtime_source_census",
-    "sha256": "91392962e8d1a6da8a1d911edba50e208a0122ea054ef97f34759429a57baf9e"
+    "sha256": "9cce86961bd6898a5a785414e212e08ce3b79be1b5622b491f1be56e77b01dc1"
   },
   "unresolved": []
 }

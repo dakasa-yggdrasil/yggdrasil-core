@@ -194,6 +194,17 @@ four installation-history lanes now count ALL member/admitted/workload records,
 including old and UNKNOWN rights without a TTL filter. These Source paths and
 synthetic CI fixtures do not establish operational adoption or a paid VM effect.
 
+The optional Native profile transition runs on the protected Main HTTPS
+handler. It accepts GET `/internal/capacity/native-workers/profile-transition-permits/{permit_id}`
+with one `binding_name` query value, and POST `redeem` or `receive` below that
+same canonical permit UUID. The handler authenticates an active machine bearer
+and exact adapter Source, then resolves the configured principal, instance,
+binding and capability for the operation. Redemption accepts only
+`binding_name` in the body. Receiving accepts its own closed bounded original
+return shape. A read carries false permission flags, redemption grants one
+write, and a 204 acknowledges custody. The fixed paths are classified here
+because the handler is dispatched before the ordinary mux.
+
 The protected backend contract may opt into `native_original_packs_zlib_v2`.
 Only that mode uses fixed workload LIST pages of three items, at most 128 pages
 per namespace/kind/bracket. Exact predecessor cursors, canonical queries and a
@@ -328,6 +339,17 @@ The `native-qemu.server.ensured` and `.destroyed` schemas are embedded by `event
 - OAuth/OIDC third-party login uses configured provider discovery, token and userinfo URLs. Back-channel logout uses registered relying-party URIs and the existing signed token/client rules. Same-process OP JWT verification reads its own signing key set; it is not an arbitrary remote JWKS fetch.
 - Original host/Guest/capacity callers use the exact Core/member origin, mTLS/bearer/phase bindings and closed response checks in their owners. The source-only native qualification and fixture callers are distinguished by build constraints in the census and are not a production egress list.
 - The optional placement-bootstrap Guest read shares the existing per-Attempt readonly mTLS client and permits only fixed GET0 `/native-worker/placement-bootstrap` on its protected guest identity; the old network-witness GET remains separate and unchanged. Effective configz is read by the dedicated Kubernetes SDK over the protected Node IP/CA/SAN and fixed `/configz`, with private original custody before interpretation. This Source installs no generic URL/proxy or kubelet write port.
+- The optional profile transition uses separately pinned HTTPS RPC origins for
+  the complete registry and ALL-Node reader and the one-effect registry writer.
+  Both bind the exact catalog, capability, Source, credentials and original
+  deadline. The outcome of an ambiguous write is reconciled through reads.
+- Native artifact credential initialization and renewal use the protected
+  issuer and a fixed regional AWS STS origin derived from the validated region.
+  Initialization checks the issuer with `GetCallerIdentity` before one
+  `AssumeRole`. Renewal uses one `AssumeRole` for the same pinned scope. This
+  transport verifies TLS and closes the bounded response body with proxies,
+  redirects and retries disabled. The resulting credentials serve the existing
+  signing scope for one exact versioned artifact.
 - The operator and public CLI clients call the user-configured Core origin. They are separate command entry points, not additional listeners inside the Core daemon.
 - The optional direct AWS provisioner uses the SDK default credential chain and configured region for S3 bucket/CORS, SES identity and SNS topic operations. `provider-sdk-operations.json` names the four source SDK callsites. This is separate from the general adapter transport graph; absence of a literal `http.NewRequest` does not remove SDK network effects. Dispatch lock disables construction of this optional client.
 
@@ -342,6 +364,16 @@ The actual destinations, DNS/network policy, principal grants and provider permi
 - `goose` accepts `up`, `down`, `status` or `new`. The first three load the PostgreSQL DSN, open and ping the database, then call Goose against `db/migrations`; `down` can change existing data/schema. `new` writes a sanitized migration filename locally instead of opening the database. Migration checksums and rollout/restore rules remain release obligations.
 - `bootstrap` discovers JSON files under its selected manifest path, normalizes and validates every document before opening PostgreSQL. `--dry-run` exits after validation. Otherwise each import uses its own context deadline, resolves the manifest including deleted versions, skips an identical checksum and creates a new manifest version for an absent or changed document. It is a manifest importer, not a new unauthenticated HTTP endpoint.
 - `bootstrap-admin` requires an email for an existing collaborator who has already logged in. It looks that collaborator up, starts a database transaction, adds membership to the selected team (default `yggdrasil-admin`) through `AddCollaboratorToTeamBySlugTx` with actor `bootstrap-cli`, and commits with deferred rollback. It does not create a collaborator. Database credentials and the authority to execute the command are the deployment's administrative boundary.
+
+The shipped `yggdrasil` binary separately exposes `native-placement
+artifact-credentials initialize --config <path>`. It requires Linux root, the
+actual executable Source, and protected pinned inputs for configuration, the
+database connection and the issuer. After checking the issuer and obtaining one
+temporary STS session, it rereads the inputs and creates both active version-one
+managed secrets through one transaction. Either preexisting identity or a
+concurrent insert causes refusal. A successful audit commits with the pair and
+the final database-clock check, and the public receipt contains metadata only.
+See [ADR-0158](../adr/0158-initialize-native-artifact-secret-pairs-through-owner-only-cli.md).
 
 ## Runtime/data topology
 
@@ -1322,17 +1354,33 @@ workflow inputs. The pool reader's missing manifest scope is supplied as a
 mandatory private whole-file pin. API workers refuse installation.
 
 Worker/Guest, Network and Abort share one opaque lifetime and borrowed DB.
-New scope admission seals without waiting, then Close joins borrowers and
-closes Abort/Network/optional Readiness/Worker in reverse ownership order. HTTP and RabbitMQ use a
-current protected per-operation resolver, not a captured missing owner or stale
-broker. No execution gate or legacy Native dispatcher is enabled. The optional
-independent guest readiness producer remains nil/HOLD unless its separately
-pinned private installation is present. Artifact signing reads
-the fixed managed-secret identity on every Retrieve and checks closed safe
-Source/artifact scope, active status, future expiry and exactly three temporary
-credential keys. There is no ambient chain/cache or implicit IAM qualification.
-Source/CI installation evidence does not establish live allocator handoff,
-credential renewal, warmup, end-to-end MTU or production admission. See ADR0148.
+New scope admission seals without waiting. Shutdown joins borrowers and closes
+owned facilities in reverse order. HTTP and RabbitMQ use a current protected
+per-operation resolver. Execution and admission retain their own gates, and the
+independent guest readiness producer requires its separately pinned installation.
+
+An optional `profile_transition` file and SHA pin must agree with the stored
+policy binding and require the protected Members installation. One durable
+parent owns the empty-pool CAS or the complete replacement overlap, including
+all charged reservations and uncertain effects. Migration 126 retains original
+rights and current controller claims separately. The parent joins useful
+replacement capacity, incumbent retirement, final registry CAS and a fresh
+ordinary pool read before promotion. Shutdown joins member and profile custody
+before releasing their keys or clients. Omission preserves the ordinary
+same-profile path. See [ADR-0156](../adr/0156-own-native-profile-transitions-with-one-durable-parent.md).
+
+Artifact signing reads the exact managed-secret identity for every retrieval.
+It validates Source and artifact scope, active status, expiry and the three
+temporary credential fields. The optional protected `artifact_credentials.renewal`
+configuration additionally pins the issuer identity and version. When an active
+consumer has at most 120 seconds left, including an expired row, one STS session
+is acquired outside SQL locks. The transaction rechecks issuer and consumer,
+replaces only that same active consumer under an exact version CAS, records
+a metadata-only audit and rechecks the actual database clock before committing.
+An unchanged issuer and fresh winning row can satisfy a concurrent loser. Omission retains
+the existing retrieval behavior. See [ADR-0157](../adr/0157-renew-native-artifact-credentials-under-exact-active-secret-cas.md).
+Live IAM, allocator handoff, warmup, MTU and provider admission require separate
+qualification. See ADR-0148.
 
 Native shutdown Join is cancelable and retains callback listeners until original
 borrowers return. The opt-in dependency-shutdown barrier stops later closes on

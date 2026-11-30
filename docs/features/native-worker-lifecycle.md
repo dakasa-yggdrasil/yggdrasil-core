@@ -148,9 +148,10 @@ rotation must fence Node resourceVersions and all in-flight permits before
 ownership changes.
 
 This authority check validates the real header independently of useful-member
-counting and does not fabricate a roster. The installed observer still needs a
-separately qualified extension to report truthful mixed-profile overlap before
-live switching; header acceptance does not remove that requirement.
+counting. The optional profile transition uses a separate reader for complete
+registry and ALL-Node inventory, including mixed-profile overlap. That reader
+and its deployed bindings require separate qualification. See
+[ADR-0156](../adr/0156-own-native-profile-transitions-with-one-durable-parent.md).
 
 ## Original custody and public birth
 
@@ -704,16 +705,27 @@ scope member. Each floor role also declares its bounded read age explicitly.
 again and requires active status, a future expiry, and exactly `access_key_id`,
 `secret_access_key`, `session_token`. Metadata is exactly `artifact_reader`
 (the safe typed Core/policy/profile/artifact/owner/region/action projection) plus
-its `scope_sha256`. No credential value or private-blob digest belongs in Source
-or public output. This check cannot qualify actual IAM; a separately operated
-read-only temporary-credential refresher and exact object-version/owner scope
-must be qualified before activation. There is no cached or ambient fallback.
+its `scope_sha256`. Public output is limited to metadata. Without the optional
+`artifact_credentials.renewal` issuer pin, retrieval depends on a valid existing
+consumer row. With it, an active consumer at or below 120 seconds remaining can
+obtain a 900-second STS session and update that same row by version CAS.
+
+The owner initializes the exact issuer and consumer pair with the local Linux
+root command `yggdrasil native-placement artifact-credentials initialize --config <path>`.
+The configuration digest comes from
+`YGGDRASIL_NATIVE_ARTIFACT_INITIALIZE_CONFIG_SHA256`. After one issuer identity
+check and one STS session, both version-one rows and their audit commit together.
+The exact IAM role, issuer and object-version scope still require independent
+qualification. See [ADR-0157](../adr/0157-renew-native-artifact-credentials-under-exact-active-secret-cas.md)
+and [ADR-0158](../adr/0158-initialize-native-artifact-secret-pairs-through-owner-only-cli.md).
 
 The single owner builds the existing Worker/bootstrap/phase, Network and Abort
 HTTP options and publishes only after construction/listener setup succeeds.
 Failure closes only its new handles. Shutdown seals new scopes without joining
-inside the drainer, then joins borrowers and closes Abort → Network → optional
-Readiness → Worker.
+inside the drainer, then joins borrowers and closes owned facilities in reverse
+construction order. When the optional profile transition is configured with
+Members, shutdown joins both custody families before releasing their private
+keys or RPC clients.
 Database/broker/global secret ownership remains with the process. Authority
 HTTP and RabbitMQ contexts carry a protected resolver: it looks up the current
 owner per operation, checks exact DB/policy and original JSONB bytes, copies
@@ -745,7 +757,9 @@ market Claim/command114 identity and child/phase/network stores. New work is
 restricted to same-profile expansion. The current complete useful pool preserves
 the original baseline and joins every added Node/provider to its immutable birth.
 An admission-only invocation uses existing pending children and never Claims or
-Reserves. Cross-profile handoff, shrink and admitted retirement remain HOLD.
+Reserves. This original path continues to hold on cross-profile handoff. The
+separately configured profile transition owns its replacement and incumbent
+retirement under one durable parent.
 
 Migration120 commits an immutable one-RPC barrier before each provider create,
 registry phase or network install invocation. Retry/restart reuses the same
@@ -769,6 +783,29 @@ existing admission gate. Only a completed verified target returns success.
 Unknown outcomes retain safe receiving metadata and fail the workflow step.
 There is no deployment, provider mutation qualification or throughput claim in
 this Source delivery. See ADR-0149.
+
+## Optional profile transition (Source; default-off)
+
+The `native_worker_profile_transition_v1` lifecycle binding requires the paired
+private `profile_transition` file and SHA pin, Members, and distinct reader
+and registry-writer bindings. The reader observes full registry and ALL-Node
+inventory, including absent Nodes for retained registrations. The planner
+reserves the full replacement group with overlap and UNKNOWN effects charged.
+
+An empty pool can change its registry profile by one owned CAS before the first
+replacement. A live pool first proves useful replacement CPU and memory, then
+uses admitted retirement to settle the incumbents. Until a node is fenced for
+retirement, the exact original admitted cohort remains eligible for ordinary
+placement. Final registry CAS and a
+fresh ordinary pool read establish the new unmixed profile before promotion.
+An ambiguous write leaves the original right and custody open for independent
+observation. The original deadlines and incurred charges remain part of the
+record through controller takeover.
+
+The dedicated CI workflow exercises the control chain against PostgreSQL 16 and
+17 with controlled SDK ports. Operational adoption and real provider
+qualification are separate release steps. See
+[ADR-0156](../adr/0156-own-native-profile-transitions-with-one-durable-parent.md).
 
 ## Owned independent readiness producer (Source; default-off)
 
