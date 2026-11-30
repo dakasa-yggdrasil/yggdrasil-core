@@ -1,8 +1,53 @@
 # Documentation freshness
 
-verified_at_commit: 3848f74541227f88d6decc98484299d559ce14bd
-verified_diff_sha256: ef1e0ea7c7c9f785f67e8f346dadba4b26686b510403d07603f6614a26bc4cec
+verified_at_commit: 8feb32e2731b32018c244aa076fe1232d39fba00
+verified_diff_sha256: 614f35d711c98087ec13bfdb95ddc56e93d943d82cd3b0741ae6310d360a2a8c
 reconciler_schema: 1
+
+CI6 completed all 56 checks with 53 successes, 2 failures and 1 expected
+publisher skip. All 131 unit and 2 ownership roots passed. Each PostgreSQL
+16/17 matrix ran 34 roots with 33 passes and one admitted retirement failure.
+The real KinD controls passed all 147 named cases, installed controls passed
+44 matrix executions, and MissingOriginal passed on both PostgreSQL majors.
+All published originals and previous failed results remain retained.
+
+The remaining admitted chain reached the one provider send and four observed
+Member effects, including registry retirement, before the network removal held.
+The issuer retained a network expiry later than its authenticated current facts
+and original caller. The unchanged redeem guard correctly rejected that mismatch.
+
+Admitted network removal now obtains its protected current cut outside the policy
+transaction. The immutable grant retains the minimum of the original caller,
+live shrink parent, configured network cap and the same private current facts.
+Under existing locks the selected policy, command and signed revision identities
+are checked, then the final database clock and an encrypted network_issue seal
+precede grant insertion. The observed registry child's original context remains
+unchanged; its old deadline is not a perpetual cleanup cap. Legacy issue and all
+redeem, one-send, original custody, absence and settlement predicates remain intact.
+
+The existing positive fixture retains the actual remove load/redeem/receive
+boundary and verifies the immutable original grant's caller cap. One new real
+PostgreSQL root exercises an expired private cut after an actual manifest lock
+wait, a caller without a deadline, and cancellation after the actual lock wait.
+Each requires zero remove grants/seals/new network effects. Invalid original
+callers cannot obtain a replacement grant. Existing 20-second positive, 2-second
+clock adversary and 4-second MissingOriginal budgets are unchanged.
+
+The independent three-path Source peer closed before publication. The textual
+census retains 1101 production paths with 1099 unchanged facts and only two
+production hashes changed. All interface counts and 29 service evidence pins
+align. The 138-row ADR index and Proposed 0154/0155 need no new decision.
+The existing selector now includes 131 unit, 35 PostgreSQL roots per 16/17 and
+2 ownership roots: 168 distinct and 203 matrix executions intended, not passes.
+
+The actual installed d8ed72559b32e72f7d48071046adbe48ef935d0996b8ff4364a111f70413fab7
+development CLI generated the schema-one five-target Source plan and ai all
+outputs, retaining ten actual input hashes and dirty=true provenance.
+Source/head plans must retain the same source-diff digest. Every normal CI7
+gate remains required. No local tests, build/compiler, analyzer, SQL or runtime
+effect occurred. Synthetic external facts do not qualify live adoption/capacity.
+
+## CI5 causal review (historical)
 
 CI5 completed all 56 checks with 52 successes, 3 failures and 1 expected
 publisher skip. All 131 unit and 2 ownership roots passed. PostgreSQL 16 ran
