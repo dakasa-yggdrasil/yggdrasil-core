@@ -122,7 +122,11 @@ func TestNativeProfileTransitionPostgresMemberUnknownBlocksOtherOwnerAndRetainsS
 
 func TestNativeProfileTransitionPostgresOverlapRetiresAdmittedOldCohortBeforeFinalCAS(t *testing.T) {
 	f, old := nativeProfileOverlapPGFixture(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	// This success case executes every retirement step and the final CAS
+	// under race instrumentation. Its caller remains bounded below the
+	// fixture's 90-second dispatch lease. Short caller and expired lease
+	// behavior are exercised by separate cases with their own deadlines.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	initial, err := old.runtime.assessment(ctx)
 	if err != nil || initial.NativeWorkerPool == nil || len(initial.NativeWorkerPool.Nodes) != 1 {
@@ -158,7 +162,13 @@ func TestNativeProfileTransitionPostgresOverlapRetiresAdmittedOldCohortBeforeFin
 		return f.admitReplacement(ctx, session, a)
 	})
 	if err != nil || result.Phase != "promoted" || children != identity.ReplacementUnits || old.runtime.providerCalls.Load() != 1 || old.runtime.memberCalls.Load() != 4 || f.sends != 1 {
-		t.Fatal("actual overlap grow/cordon/eviction/provider/delete/registry/final-CAS chain", result.Phase, children, old.runtime.providerCalls.Load(), old.runtime.memberCalls.Load(), f.sends, err)
+		inspect, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer stop()
+		var parentState, incumbentState string
+		readErr := f.db.QueryRowContext(inspect, `SELECT p.state,a.state FROM public.capacity_native_worker_profile_transitions p
+ CROSS JOIN public.capacity_native_worker_attempts a WHERE p.id=$1 AND a.id=$2`, id, old.base.a.ID).Scan(&parentState, &incumbentState)
+		t.Fatalf("overlap chain: phase=%q parent=%q incumbent=%q replacements=%d provider=%d member=%d final_cas=%d: %v (state read: %v)",
+			result.Phase, parentState, incumbentState, children, old.runtime.providerCalls.Load(), old.runtime.memberCalls.Load(), f.sends, err, readErr)
 	}
 	var oldState, planState string
 	if err = f.db.QueryRowContext(ctx, `SELECT a.state,m.state FROM public.capacity_native_worker_profile_children c
