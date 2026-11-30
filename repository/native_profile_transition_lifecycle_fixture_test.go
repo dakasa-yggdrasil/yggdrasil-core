@@ -30,19 +30,24 @@ func (r nativeProfileBirthSource) ObservePhaseAuthority(ctx context.Context, p m
 
 func (f *nativeProfilePG) attachEmptyMember(t *testing.T) {
 	t.Helper()
-	// Only lifetime/custody is used here. No Member effect is called with
-	// these explicit synthetic authority declarations on the empty path.
+	// The empty-pool path redeems a creation permit through the real Member
+	// allocator fence. Only the external fence observation is synthetic.
+	now := time.Now().UTC()
 	authority := capacity.NativeWorkerMemberAuthority{SystemSourceCommit: f.p.NativeWorkerLifecycleBinding.Profiles[0].BootstrapSourceCommit,
 		FenceObjects:      []model.CapacityNativeWorkerFenceObject{{APIVersion: "v1", Kind: "Namespace", Name: "infra", UID: f.p.NativeWorkerPoolBinding.RealmUID, ResourceVersion: "1", PublicContentSHA256: strings.Repeat("e", 64)}},
-		Enforcement:       []model.CapacityNativeWorkerFenceEnforcement{{APIServerID: "ci-synthetic", PolicyUID: uuid.NewString(), Operation: "bind", ObservedAt: time.Now().UTC(), HTTPStatus: 403, Reason: "synthetic unused empty-path prerequisite"}},
 		LegacyControllers: []model.CapacityNativeWorkerLegacyController{}}
+	for _, operation := range []string{"bind", "node_assignment", "pod_delete", "eviction"} {
+		authority.Enforcement = append(authority.Enforcement, model.CapacityNativeWorkerFenceEnforcement{APIServerID: "ci-synthetic", PolicyUID: uuid.NewString(),
+			Operation: operation, ObservedAt: now, HTTPStatus: 403, Reason: "synthetic allocator fence prerequisite"})
+	}
 	r := &nativeMemberReceivingRuntime{db: f.db, policy: f.policy, spec: f.p, authority: authority}
+	r.current = nativeMemberSyntheticCurrentPort(f.policy, f.p, authority, func() nativeMemberFenceProjection { return r.projection })
 	m, err := NewCapacityNativeWorkerMemberStore(NativeWorkerMemberStoreConfig{Workers: f.store.state.life.workers, Policy: f.policy,
 		Runtime: r, Authority: authority, Key: bytes.Repeat([]byte{71}, 32), Enabled: true, ScopeSHA256: strings.Repeat("f", 64), ProfileTransitions: f.store})
 	if err != nil {
 		t.Fatal("empty profile/member public composition", err)
 	}
-	t.Cleanup(func() { m.Seal(); _ = m.Close() })
+	t.Cleanup(func() { m.Seal(); _ = m.Close(); _ = r.current.Close() })
 }
 
 func nativeProfileOverlapPGFixture(t *testing.T) (*nativeProfilePG, nativeAdmittedPG) {
@@ -198,7 +203,7 @@ func (f *nativeProfilePG) admitReplacement(ctx context.Context, s *NativeWorkerE
 		return fmt.Errorf("actual creation dispatch: %w", err)
 	}
 	if _, err = s.workers.Redeem(ctx, s.policy, s.authority, a.ID); err != nil {
-		return err
+		return fmt.Errorf("actual creation redemption: %w", err)
 	}
 	for _, state := range []string{"acknowledged", "registered"} {
 		a, err = s.Record(ctx, a.ID)
