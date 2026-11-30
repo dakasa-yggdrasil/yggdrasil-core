@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: 51c844be934f01b7d4bf489e5f8897c02d3271ee
-verified_diff_sha256: 7a3c787350e64bc2549c6773d93471f052fd640101b3bb3d9a18b6ff9d694c3a
+verified_at_commit: 2b04296a4fa5e5b5e3ed93eae0680e5a7f86086f
+verified_diff_sha256: 6ae0d4cba76eb10e82525d295f1ba57202abe5e2776a77d267c9cc08745d5e2d
 reconciler_schema: 1
 
 This candidate composes admitted-worker retirement and workerless eviction with
@@ -69,6 +69,11 @@ the lost-original refusal. The complete overlap success case reached the
 last retirement operations, but exhausted its 20-second test context.
 That case now uses a one-minute test context under the existing 90-second
 dispatch lease. All effect counts and closure assertions remain required.
+
+PostgreSQL 16 completed the overlap case in that bounded context. The
+PostgreSQL 17 incumbent reached its final Member operation but stayed in
+the draining state. The CI fixture now records only redacted Member and
+network state on failure to identify which settlement gate refused progress.
 
 ## Prior CI and source reviews
 
