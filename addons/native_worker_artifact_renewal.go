@@ -238,7 +238,13 @@ func (v nativeArtifactSTSTransport) CloseIdleConnections() {
 
 func (v nativeArtifactSTSTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	u, e := url.Parse(v.origin)
-	if e != nil || req == nil || req.URL == nil || req.URL.Scheme != u.Scheme || req.URL.Host != u.Host || req.URL.Path != "/" && req.URL.Path != "" || req.URL.RawPath != "" || req.URL.RawQuery != "" || req.URL.Fragment != "" || req.Method != http.MethodPost {
+	if e != nil || req == nil || req.URL == nil || req.URL.Scheme != u.Scheme || req.URL.Host != u.Host ||
+		req.URL.Path != "/" && req.URL.Path != "" || req.URL.RawQuery != "" || req.URL.Fragment != "" || req.Method != http.MethodPost {
+		return nil, errNativeWorkerInstallation
+	}
+	// The AWS Query encoder populates RawPath with the literal root path.
+	// A different raw representation remains outside the fixed STS origin.
+	if req.URL.RawPath != "" && req.URL.RawPath != req.URL.Path {
 		return nil, errNativeWorkerInstallation
 	}
 	response, e := v.base.RoundTrip(req)
@@ -332,13 +338,11 @@ func (r *nativeArtifactRenewer) retrieve(ctx context.Context, p *nativeWorkerArt
 	}
 	class = "sts_unavailable"
 	next, e := r.issue(ctx, issuer)
-	issuer = repository.NativeArtifactCredentialMaterial{}
 	if e != nil || ctx.Err() != nil {
 		return aws.Credentials{}, errNativeWorkerInstallation
 	}
 	class = "cas_refused"
 	current, e = repository.ReplaceNativeArtifactCredentials(ctx, pair, next)
-	next = repository.NativeArtifactCredentialMaterial{}
 	if e != nil || ctx.Err() != nil {
 		return aws.Credentials{}, errNativeWorkerInstallation
 	}
