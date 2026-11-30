@@ -127,6 +127,7 @@ func TestNativeProfileTransitionPostgresTakeoverCreatesNewCaptureAndKeepsHistori
 	if err = f.db.QueryRowContext(ctx, "SELECT identity::text FROM public.capacity_native_worker_profile_transitions WHERE id=$1", id).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
+	f.returnOriginalDispatch(t, ctx)
 	if _, err = f.db.ExecContext(ctx, "UPDATE public.capacity_native_worker_profile_owners SET expires_at=clock_timestamp()-interval '1 second',revision=revision+1 WHERE policy_id=$1", f.policy.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -257,6 +258,7 @@ func TestNativeProfileTransitionPostgresOldIncarnationCannotIssueOrRedeemNewClai
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	id := f.begin(t, ctx)
+	f.returnOriginalDispatch(t, ctx)
 	if _, err := f.db.ExecContext(ctx, "UPDATE public.capacity_native_worker_profile_owners SET expires_at=clock_timestamp()-interval '1 second',revision=revision+1 WHERE policy_id=$1", f.policy.ID); err != nil {
 		t.Fatal(err)
 	}

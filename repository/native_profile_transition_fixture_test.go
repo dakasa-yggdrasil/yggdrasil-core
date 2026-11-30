@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -70,6 +71,7 @@ type nativeProfilePG struct {
 	p           model.CapacityPolicySpec
 	policy      model.Manifest
 	owner       CapacityStore
+	job         CapacityDispatchJob
 	store       *CapacityNativeWorkerProfileTransitionStore
 	run         *nativeProfilePGRuntime
 	pool        model.CapacityNativeWorkerPoolObservation
@@ -221,8 +223,8 @@ func (f *nativeProfilePG) assessment(ctx context.Context) (model.CapacityAssessm
 	if err := f.refreshMarket(ctx); err != nil {
 		return model.CapacityAssessment{}, err
 	}
-	now := time.Now().UTC()
 	o := f.ordinary()
+	now := time.Now().UTC()
 	snapshot, err := capacity.NativeWorkerPoolSnapshot(f.p, &o, now)
 	if err != nil { // Mixed reads intentionally have no ordinary snapshot.
 		snapshot = model.CapacitySnapshot{}
@@ -342,8 +344,8 @@ func (f *nativeProfilePG) begin(t *testing.T, ctx context.Context) uuid.UUID {
 	if err != nil || claimed.Phase != "preparing" {
 		t.Fatal("real claimed prepare prerequisite", err)
 	}
-	job := nativeAdmittedPGDispatch(t, marketRepositoryFixture{db: f.db, policy: f.policy, p: f.p, store: f.owner})
-	f.owner.OriginalRunID = job.RunID
+	f.job = nativeAdmittedPGDispatch(t, marketRepositoryFixture{db: f.db, policy: f.policy, p: f.p, store: f.owner})
+	f.owner.OriginalRunID = f.job.RunID
 	a, err = f.assessment(ctx)
 	if err != nil {
 		t.Fatal("fresh fixture assessment before parent creation", err)
@@ -353,4 +355,25 @@ func (f *nativeProfilePG) begin(t *testing.T, ctx context.Context) uuid.UUID {
 		t.Fatal("profile actual parent creation", err)
 	}
 	return id
+}
+
+// In a takeover fixture the previous controller's invocation really returns.
+// Expiring only the separate profile-owner row leaves its scheduler job active
+// in this dimension and would deduplicate every new scheduled wake.
+func (f *nativeProfilePG) returnOriginalDispatch(t *testing.T, ctx context.Context) {
+	t.Helper()
+	if f.job.State != "started" || f.job.RunID != f.owner.OriginalRunID || f.job.JobID == uuid.Nil {
+		t.Fatal("actual original fixture scheduler dispatch was not started")
+	}
+	returned := time.Now().UTC().Truncate(time.Microsecond)
+	originalErr := errors.New("fixture invocation stopped before transition completion")
+	err := FinishCapacityDispatch(ctx, f.db, f.job, capacityDispatchResponse(f.job.CapacityDispatchEnvelope, "failed"), returned, originalErr)
+	if !errors.Is(err, originalErr) || errors.Is(err, ErrCapacityDispatchUnknown) || errors.Is(err, ErrCapacityDispatchFinalizationPending) {
+		t.Fatal("original fixture dispatch did not return under its own live lease", err)
+	}
+	got, err := readCapacityDispatchJob(ctx, f.db, f.job.JobID, false)
+	if err != nil || got.RunID != f.job.RunID || got.State != "returned" || got.ReturnedAt == nil ||
+		!got.ReturnedAt.Equal(returned) || got.FinalizationAckAt == nil {
+		t.Fatal("original fixture scheduler dispatch was not acknowledged", err)
+	}
 }
