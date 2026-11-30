@@ -1,7 +1,7 @@
 # Documentation freshness
 
-verified_at_commit: cdd28bef017985fb7633bcdbc1b6909dcf64f066
-verified_diff_sha256: a2bfce4e2a5156785346dbe444ebd012a2f6a0498a1b6f0e41dd3607e809d173
+verified_at_commit: 51c844be934f01b7d4bf489e5f8897c02d3271ee
+verified_diff_sha256: 7a3c787350e64bc2549c6773d93471f052fd640101b3bb3d9a18b6ff9d694c3a
 reconciler_schema: 1
 
 This candidate composes admitted-worker retirement and workerless eviction with
@@ -63,6 +63,12 @@ retirement guard joins the original planner preparation and the current
 controller claim in their respective domains. The overlap case records a
 first controller claim whose counters are below the original planner
 generation and fence. Schema 126 retains its original Down section.
+
+Both PostgreSQL versions then passed the pool-empty flow, placement and
+the lost-original refusal. The complete overlap success case reached the
+last retirement operations, but exhausted its 20-second test context.
+That case now uses a one-minute test context under the existing 90-second
+dispatch lease. All effect counts and closure assertions remain required.
 
 ## Prior CI and source reviews
 
